@@ -35,7 +35,7 @@ double now_s(void);
 int app_uptime(double now);
 void app_wake(void);
 void app_quit(void);
-void glog(const char *fmt, ...);
+void glog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void to_utf8(const WCHAR *s, char *out, int cap);
 uint32_t utf8_next(const char **pp, const char *e);
 int utf16_put(WCHAR *w, int n, int cap, uint32_t c);
