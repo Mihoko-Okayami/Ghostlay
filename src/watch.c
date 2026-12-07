@@ -930,8 +930,7 @@ static void hidden(void) {
 }
 
 static int input(struct laser_target *t, int ev, float x, float y) {
-	int k = target(x, y), was = w.press;
-	bool button = k && k != T_POPUP;
+	int k, was = w.press;
 	(void)t;
 	switch (ev) {
 	case LE_PASS:
@@ -940,15 +939,12 @@ static int input(struct laser_target *t, int ev, float x, float y) {
 	case LE_LEAVE:
 		w.lx = x;
 		w.ly = y;
-		laser_stick(&w.lt, ev == LE_MOVE && k == T_POPUP);
-		if (k == w.hover) return 0;
-		w.hover = k;
-		w.dirty = true;
-		return ev == LE_MOVE && button ? LR_HAPTIC : 0;
+		break;
 	case LE_DOWN:
-		press(k, 1e30);
-		return button ? LR_HAPTIC : 0;
+		press(target(x, y), 1e30);
+		break;
 	case LE_UP:
+		k = target(x, y);
 		press(T_NONE, 0);
 		if (k == was) {
 			activate(k);
@@ -1485,7 +1481,7 @@ static int pop_test(void) {
 		run_stick(&now, 0, 1, 2);
 		fail += ck(w.scroll == 0, "tracker popup clamped at the top");
 		run_stick(&now, 0, -1, 2);
-		fail += ck(input(&w.lt, LE_DOWN, 500, 110) == LR_HAPTIC && !input(&w.lt, LE_UP, 500, 110) && !w.popup && w.scroll == 0, "a click on the Trackers cell closes the popup and resets the scroll");
+		fail += ck(!input(&w.lt, LE_DOWN, 500, 110) && !input(&w.lt, LE_UP, 500, 110) && !w.popup && w.scroll == 0, "a click on the Trackers cell closes the popup and resets the scroll");
 	}
 	g_bat.ntrk = 13;
 	activate(T_TRACKERS);

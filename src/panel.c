@@ -1358,7 +1358,6 @@ static void mouse_up(void) {
 
 static int input(struct laser_target *t, int ev, float x, float y) {
 	bool bar = t == &lt_grab;
-	int h = hover;
 	switch (ev) {
 	case LE_PASS:
 		return bar && (x < BAR_X * GS || x >= (BAR_X + 240) * GS);
@@ -1369,7 +1368,6 @@ static int input(struct laser_target *t, int ev, float x, float y) {
 			gdirty = true;
 		} else if (!bar && ev == LE_MOVE) {
 			mouse_move(x, y);
-			return hover && hover != W_SCRIM && hover != h ? LR_HAPTIC : 0;
 		} else if (!bar && hover) {
 			hover = W_NONE;
 			dirty = true;
@@ -1378,7 +1376,7 @@ static int input(struct laser_target *t, int ev, float x, float y) {
 	case LE_DOWN:
 		if (bar) return LR_GRAB;
 		mouse_down(x, y);
-		return active && active != W_SCRIM ? LR_HAPTIC : 0;
+		break;
 	case LE_UP:
 		if (bar) return 0;
 		mx = x;

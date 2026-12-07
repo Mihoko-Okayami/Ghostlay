@@ -58,6 +58,7 @@ HmdMatrix34_t m34_scale(const HmdMatrix34_t *a, float s);
 HmdMatrix34_t m34_quat(struct quat q, struct v3 pos);
 struct v3 m34_pos(const HmdMatrix34_t *m);
 struct v3 m34_col(const HmdMatrix34_t *m, int i);
+struct v3 m34_vec(const HmdMatrix34_t *m, struct v3 v);
 struct v3 m34_point(const HmdMatrix34_t *m, struct v3 p);
 struct quat q_from_m34(const HmdMatrix34_t *m);
 struct quat q_slerp(struct quat a, struct quat b, float t);
@@ -73,7 +74,6 @@ float vr_prop_float(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, float def)
 bool vr_prop_bool(TrackedDeviceIndex_t d, ETrackedDeviceProperty p);
 int vr_prop_str(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, char *out, int cap);
 bool vr_setting_str(const char *sec, const char *key, char *out, int cap);
-void vr_haptic(TrackedDeviceIndex_t d, float seconds);
 void vr_autolaunch(bool on);
 bool vr_input_manifest(const char *path);
 uint64_t vr_input_handle(int kind, const char *name);

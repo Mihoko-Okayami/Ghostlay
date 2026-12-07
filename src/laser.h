@@ -7,7 +7,7 @@
 
 enum { LE_PASS, LE_MOVE, LE_LEAVE, LE_DOWN, LE_UP, LE_GRAB, LE_DROP, LE_PLACE };
 
-enum { LR_HAPTIC = 1, LR_GRAB = 2 };
+enum { LR_GRAB = 1 };
 
 struct laser_target {
 	struct ovl *ov;

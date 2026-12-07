@@ -132,7 +132,7 @@ struct v3 m34_col(const HmdMatrix34_t *m, int i) {
 	return (struct v3){ m->m[0][i], m->m[1][i], m->m[2][i] };
 }
 
-static struct v3 m34_vec(const HmdMatrix34_t *m, struct v3 v) {
+struct v3 m34_vec(const HmdMatrix34_t *m, struct v3 v) {
 	return (struct v3){ m->m[0][0] * v.x + m->m[0][1] * v.y + m->m[0][2] * v.z, m->m[1][0] * v.x + m->m[1][1] * v.y + m->m[1][2] * v.z, m->m[2][0] * v.x + m->m[2][1] * v.y + m->m[2][2] * v.z };
 }
 
@@ -473,13 +473,6 @@ bool vr_setting_str(const char *sec, const char *key, char *out, int cap) {
 	if (e == EVRSettingsError_VRSettingsError_None) return out[0] != 0;
 	out[0] = 0;
 	return false;
-}
-
-void vr_haptic(TrackedDeviceIndex_t d, float seconds) {
-	float us;
-	if (!g_sys || d >= VR_MAX_DEV) return;
-	us = seconds * 1e6f;
-	g_sys->TriggerHapticPulse(d, 0, (unsigned short)clampf(us, 0, 3999));
 }
 
 void vr_autolaunch(bool on) {

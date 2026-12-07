@@ -19,11 +19,11 @@
 #define UP_AT 0.2f
 #define GRIP 0.3f
 #define CUR_MIN 0.0075f
+#define CUR_MIN_M 0.0075f
 #define CUR_GRAB 0.03f
-#define PUSH 0.03f
+#define PUSH 2.7f
 #define DAMP 15.0f
-#define HAP_CLICK 0.002f
-#define HAP_HOVER 0.0005f
+#define STICK_DZ 0.25f
 #define ACT "/actions/ghostlay"
 #define SCR "/actions/scroll"
 #define DEF(t) "{\"controller_type\":\"" t "\",\"binding_url\":\"bindings_" t ".json\"}"
@@ -67,7 +67,7 @@ static uint64_t aset, sset, a_click, a_grab, a_push, a_stick;
 static struct laser_target *stick_want, *stick_on;
 static float push, stick_x, stick_y;
 static double in_wait;
-static bool in_said, stick_set;
+static bool in_said, stick_set, armed;
 static uint8_t pix[CUR_PX * CUR_PX * 4];
 
 static float tw_at(const struct tween *t, double now) {
@@ -193,12 +193,6 @@ static struct laser_target *cast(struct v3 o, struct v3 d, const HmdMatrix34_t *
 	return best;
 }
 
-static void point(int i, struct laser_target *t, float x, float y) {
-	if (t->fn(t, LE_MOVE, x, y) & LR_HAPTIC) {
-		vr_haptic(hands[i].dev, HAP_HOVER);
-	}
-}
-
 static void own(int i, struct laser_target *t) {
 	int o = t->hand;
 	if (o == i || (o >= 0 && hands[o].cap == t)) return;
@@ -206,7 +200,7 @@ static void own(int i, struct laser_target *t) {
 		t->fn(t, LE_LEAVE, -1, -1);
 	}
 	t->hand = i;
-	point(i, t, hands[i].x, hands[i].y);
+	t->fn(t, LE_MOVE, hands[i].x, hands[i].y);
 }
 
 static void leave(int i, struct laser_target *t) {
@@ -231,7 +225,7 @@ static void hover(int i, struct laser_target *t, float x, float y, float d) {
 	if (t && t->hand < 0) {
 		own(i, t);
 	} else if (t && t->hand == i && moved) {
-		point(i, t, x, y);
+		t->fn(t, LE_MOVE, x, y);
 	}
 }
 
@@ -254,11 +248,13 @@ static bool upright(const HmdMatrix34_t *xf) {
 static void grab_start(int i, double now, bool trig) {
 	struct hand *h = &hands[i];
 	struct laser_target *t = h->hov;
+	struct v3 g;
 	h->cap = t;
 	h->grab = true;
 	h->tgrab = trig;
 	h->gdist = h->dist;
-	h->goff = v3_sub(m34_pos(t->xf), v3_add(h->o, v3_mul(h->d, h->dist)));
+	g = v3_sub(m34_pos(t->xf), v3_add(h->o, v3_mul(h->d, h->dist)));
+	h->goff = v3(v3_dot(g, m34_col(t->xf, 0)), v3_dot(g, m34_col(t->xf, 1)), v3_dot(g, m34_col(t->xf, 2)));
 	tw_set(&h->size, tw_at(&h->size, now), CUR_GRAB, now, 0.3f, EZ_OUT_BACK);
 	set_tex(h, CT_LOCKED);
 	t->fn(t, LE_GRAB, h->x, h->y);
@@ -292,9 +288,6 @@ static void trigger(int i, double now) {
 		if (t->hand == i) {
 			h->cap = t;
 			r = t->fn(t, LE_DOWN, h->x, h->y);
-			if (r & LR_HAPTIC) {
-				vr_haptic(h->dev, HAP_CLICK);
-			}
 			if ((r & LR_GRAB) && t->xf && !held(t->xf)) {
 				grab_start(i, now, true);
 			}
@@ -323,8 +316,8 @@ static void move(struct hand *h, const HmdMatrix34_t *hd, float dt) {
 	struct laser_target *t = h->cap;
 	struct v3 p, aim;
 	float d, k;
-	h->gdist = clampf(h->gdist + push * PUSH * dt * 90, 0.01f, 5);
-	p = v3_lerp(m34_pos(t->xf), v3_add(v3_add(h->o, v3_mul(h->d, h->gdist)), h->goff), fminf(1, dt * DAMP));
+	h->gdist = clampf(h->gdist + push * PUSH * dt, 0.01f, 5);
+	p = v3_lerp(m34_pos(t->xf), v3_add(v3_add(h->o, v3_mul(h->d, h->gdist)), m34_vec(t->xf, h->goff)), fminf(1, dt * DAMP));
 	d = v3_len(v3_sub(p, h->o));
 	t->xf->m[0][3] = p.x;
 	t->xf->m[1][3] = p.y;
@@ -355,7 +348,7 @@ static bool cursor(struct hand *h, const HmdMatrix34_t *hd, double now) {
 	}
 	p = v3_add(h->o, v3_mul(h->d, h->hov ? h->dist : h->gdist));
 	b = m34_look(p, m34_pos(hd), v3(0, 1, 0));
-	w = fmaxf(v3_len(v3_sub(m34_pos(hd), p)) * tw_at(&h->size, now), CUR_MIN);
+	w = fmaxf(v3_len(v3_sub(m34_pos(hd), p)) * tw_at(&h->size, now), CUR_MIN_M);
 	m = m34_scale(&b, w);
 	ovl_color(&h->cur, g_cfg.accent);
 	ovl_abs(&h->cur, &m);
@@ -408,7 +401,7 @@ static void diag(bool live, double dt) {
 }
 
 void laser_init(void) {
-	static const char *const side[2] = { "left", "right" };
+	static const char *const side[2] = { "left", "right" }, *const src[2] = { "/user/hand/left", "/user/hand/right" };
 	char key[64];
 	struct hand *h;
 	int i;
@@ -435,8 +428,7 @@ void laser_init(void) {
 	a_push = vr_input_handle(VI_ACTION, ACT "/in/pushpull");
 	a_stick = vr_input_handle(VI_ACTION, SCR "/in/stick");
 	for (i = 0; i < 2; i++) {
-		snprintf(key, sizeof(key), "/user/hand/%s", side[i]);
-		hands[i].src = vr_input_handle(VI_SOURCE, key);
+		hands[i].src = vr_input_handle(VI_SOURCE, src[i]);
 	}
 }
 
@@ -447,6 +439,7 @@ void laser_shutdown(void) {
 	}
 	memset(hands, 0, sizeof(hands));
 	ntgt = 0;
+	armed = false;
 	aset = sset = a_click = a_grab = a_push = a_stick = 0;
 	stick_want = stick_on = NULL;
 	stick_set = false;
@@ -462,7 +455,7 @@ void laser_add(struct laser_target *t) {
 }
 
 void laser_stick(struct laser_target *t, bool on) {
-	if (on) {
+	if (on && t->hand >= 0 && hands[t->hand].hov == t) {
 		stick_want = t;
 	} else if (stick_want == t) {
 		stick_want = NULL;
@@ -494,7 +487,10 @@ bool laser_update(double dt) {
 	for (i = 0; i < 2; i++) {
 		any |= hands[i].hov || hands[i].cap || hands[i].cur.shown;
 	}
-	if (!any) return false;
+	if (!any) {
+		armed = false;
+		return false;
+	}
 	hands[0].dev = g_dev.left;
 	hands[1].dev = g_dev.right;
 	s = stick_hand();
@@ -503,8 +499,14 @@ bool laser_update(double dt) {
 	for (i = 0; i < 2; i++) {
 		live |= vr_analog(a_click, hands[i].src, &hands[i].trig, &f);
 		vr_analog(a_grab, hands[i].src, &hands[i].grip, &f);
+		if (!armed) {
+			hands[i].down = hands[i].trig > UP_AT;
+			hands[i].gripped = hands[i].grip > GRIP;
+		}
 	}
+	armed = true;
 	vr_analog(a_push, 0, &f, &push);
+	push = copysignf(fmaxf(0, (fabsf(push) - STICK_DZ) / (1 - STICK_DZ)), push);
 	if (s >= 0 && vr_analog(a_stick, hands[s].src, &stick_x, &stick_y)) {
 		stick_on = hands[s].hov;
 	}
@@ -607,6 +609,8 @@ int laser_selftest(void) {
 	fail += t_ck(stick_hand() < 0, "no capture for a target nobody points at");
 	laser_stick(&t, true);
 	fail += t_ck(stick_hand() == 1, "thumbstick captured for the pointing hand");
+	laser_stick(&t2, true);
+	fail += t_ck(stick_hand() == 1, "a target nobody points at cannot take the capture");
 	t.hand = 0;
 	fail += t_ck(stick_hand() < 0, "thumbstick capture only for the hand that owns the target");
 	t.hand = 1;
