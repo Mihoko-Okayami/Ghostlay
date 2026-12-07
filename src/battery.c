@@ -72,8 +72,28 @@ static int check(struct track *t, const struct bat_dev *b, double now, bool ok) 
 }
 
 int bat_role_str(int role) {
-	static const int s[BR_COUNT] = { [BR_NONE] = -1, [BR_CHEST] = S_W_CHEST, [BR_WAIST] = S_W_WAIST, [BR_LEFT_SHOULDER] = S_W_LEFT_SHOULDER, [BR_RIGHT_SHOULDER] = S_W_RIGHT_SHOULDER, [BR_LEFT_ELBOW] = S_W_LEFT_ELBOW, [BR_RIGHT_ELBOW] = S_W_RIGHT_ELBOW, [BR_LEFT_WRIST] = S_W_LEFT_WRIST, [BR_RIGHT_WRIST] = S_W_RIGHT_WRIST, [BR_HANDED] = S_W_HANDED, [BR_LEFT_KNEE] = S_W_LEFT_KNEE, [BR_RIGHT_KNEE] = S_W_RIGHT_KNEE, [BR_LEFT_ANKLE] = S_W_LEFT_ANKLE, [BR_RIGHT_ANKLE] = S_W_RIGHT_ANKLE, [BR_LEFT_FOOT] = S_W_LEFT_FOOT, [BR_RIGHT_FOOT] = S_W_RIGHT_FOOT, [BR_CAMERA] = S_W_CAMERA, [BR_KEYBOARD] = S_W_KEYBOARD };
+	static const int s[BR_COUNT] = { [BR_CHEST] = S_W_CHEST, [BR_WAIST] = S_W_WAIST, [BR_LEFT_SHOULDER] = S_W_SHOULDER, [BR_RIGHT_SHOULDER] = S_W_SHOULDER, [BR_LEFT_ELBOW] = S_W_ELBOW, [BR_RIGHT_ELBOW] = S_W_ELBOW, [BR_LEFT_WRIST] = S_W_WRIST, [BR_RIGHT_WRIST] = S_W_WRIST, [BR_HANDED] = S_W_HANDED, [BR_LEFT_KNEE] = S_W_KNEE, [BR_RIGHT_KNEE] = S_W_KNEE, [BR_LEFT_ANKLE] = S_W_ANKLE, [BR_RIGHT_ANKLE] = S_W_ANKLE, [BR_LEFT_FOOT] = S_W_FOOT, [BR_RIGHT_FOOT] = S_W_FOOT, [BR_CAMERA] = S_W_CAMERA, [BR_KEYBOARD] = S_W_KEYBOARD };
 	return s[role];
+}
+
+int bat_role_side(int role) {
+	switch (role) {
+	case BR_LEFT_SHOULDER:
+	case BR_LEFT_ELBOW:
+	case BR_LEFT_WRIST:
+	case BR_LEFT_KNEE:
+	case BR_LEFT_ANKLE:
+	case BR_LEFT_FOOT:
+		return 1;
+	case BR_RIGHT_SHOULDER:
+	case BR_RIGHT_ELBOW:
+	case BR_RIGHT_WRIST:
+	case BR_RIGHT_KNEE:
+	case BR_RIGHT_ANKLE:
+	case BR_RIGHT_FOOT:
+		return 2;
+	}
+	return 0;
 }
 
 static void build(struct notif *n, int dev, int role, int pct, bool critical) {

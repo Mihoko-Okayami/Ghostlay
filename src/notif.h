@@ -43,7 +43,7 @@ bool notif_push(const struct notif *n);
 bool notif_has_room(void);
 void notif_test(void);
 bool notif_update(double dt);
-void notif_bat_text(int dev, int role, int pct, WCHAR *name, WCHAR *value);
+float notif_bat_line(int dev, int role, int pct, uint32_t rgb, float size, float x, float y, float w, float h, int flags, bool paint);
 void notif_medallion(int icon, int kind, const WCHAR *title, struct gx_bmp *b, float cx, float cy, float r);
 bool notif_dnd(void);
 void notif_dnd_set(bool on);

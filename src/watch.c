@@ -202,15 +202,23 @@ static void gauge(float x, float y, float cw, int p, bool ok, int lv) {
 	}
 }
 
-static void label_fit(const WCHAR *s, float x, float y, float lw, uint32_t rgb) {
-	int f;
-	float nw;
-	f = gx_font(GF_TEXT, 20, 500);
-	nw = gx_measure(f, s, 0, 0, NULL);
-	if (nw > lw && lw > 0) {
-		f = gx_font(GF_TEXT, fmaxf(16, floorf(40 * lw / nw) / 2), 500);
+static void cell(float x, float y, float lw, enum gx_icon ic, const WCHAR *label, int side, uint32_t rgb) {
+	int f = gx_font(GF_TEXT, 20, 500);
+	const WCHAR *b = side ? tr(side == 1 ? S_W_SIDE_L : S_W_SIDE_R) : NULL;
+	float bw = b ? gx_badge_w(b, 20) + 6 : 0, w = 0;
+	if (ic < IC_COUNT) {
+		gx_icon(ic, x, y + 2, 24, 2.2f, col_rgb(rgb));
+		x += 30;
+		lw -= 30;
 	}
-	gx_text(f, s, x, y, lw, 28, col_rgb(rgb), GT_ELLIPSIS);
+	if (label) {
+		w = fminf(gx_measure(f, label, 0, 0, NULL), lw - bw);
+		gx_text(f, label, x, y, w + 1, 28, col_rgb(rgb), GT_ELLIPSIS);
+		x += w + 6;
+	}
+	if (b) {
+		gx_badge(b, x, y + 4, 20, col_rgba(0xFFFFFF, 0.12f), col_rgb(rgb));
+	}
 }
 
 static float head(float x, float y, float cw, bool ok, bool unlinked, int pct, int lv, int chg) {
@@ -245,16 +253,10 @@ static float head(float x, float y, float cw, bool ok, bool unlinked, int pct, i
 	return l - x - (chg ? 6 : 8);
 }
 
-static void device(float x, float y, float cw, const WCHAR *label, enum gx_icon ic, const struct bat_dev *d) {
+static void device(float x, float y, float cw, enum gx_icon ic, const WCHAR *label, int side, const struct bat_dev *d) {
 	bool ok = d->present && d->known;
 	int p = bat_pct(d->pct), lv = ok && !d->charging ? bat_level(p) : BL_NORMAL;
-	float lw = head(x, y, cw, ok, !d->present, p, lv, charge(d)), lx = x;
-	if (ic < IC_COUNT) {
-		gx_icon(ic, x, y + 4, 20, 2.2f, col_rgb(ok ? C_DIM : C_OFF));
-		lx += 26;
-		lw -= 26;
-	}
-	label_fit(label, lx, y, lw, ok ? C_DIM : C_OFF);
+	cell(x, y, head(x, y, cw, ok, !d->present, p, lv, charge(d)), ic, label, side, ok ? C_DIM : C_OFF);
 	gauge(x, y + 36, cw, p, ok, lv);
 }
 
@@ -289,12 +291,8 @@ static void trackers(float x, float y, float cw, const struct view *v) {
 	ok = trk_cell(b, &p, &lv, &chg);
 	lw = head(x, y, cw, ok, false, p, lv, chg);
 	rgb = ok ? C_DIM : C_OFF;
-	if (!bars(n)) {
-		swprintf(s, 48, L"%ls %d", tr(S_W_TRACKERS), n);
-		label_fit(gx_measure(gx_font(GF_TEXT, 20, 500), s, 0, 0, NULL) <= lw ? s : tr(S_W_TRACKERS), x, y, lw, rgb);
-	} else {
-		label_fit(tr(S_W_TRACKERS), x, y, lw, rgb);
-	}
+	swprintf(s, 48, L"\u00d7%d", n);
+	cell(x, y, lw, IC_TRACKER, bars(n) ? NULL : s, 0, rgb);
 	if (!bars(n)) {
 		gauge(x, y + 36, cw, p, ok, lv);
 		return;
@@ -311,13 +309,13 @@ static void trackers(float x, float y, float cw, const struct view *v) {
 static void grid(const struct view *v) {
 	float cw = (GRID_W - 24) / 2.0f;
 	if (v->bat->ntrk > 0) {
-		device(GRID_X, 94, cw, tr(S_W_HEADSET), IC_COUNT, &v->bat->hmd);
+		device(GRID_X, 94, cw, IC_HEADSET, NULL, 0, &v->bat->hmd);
 		trackers(GRID_X + cw + 24, 94, cw, v);
 	} else {
-		device(GRID_X, 94, GRID_W, tr(S_W_HEADSET), IC_COUNT, &v->bat->hmd);
+		device(GRID_X, 94, GRID_W, IC_HEADSET, NULL, 0, &v->bat->hmd);
 	}
-	device(GRID_X, 154, cw, tr(S_W_LEFT), IC_CTRL_L, &v->bat->left);
-	device(GRID_X + cw + 24, 154, cw, tr(S_W_RIGHT), IC_CTRL_R, &v->bat->right);
+	device(GRID_X, 154, cw, IC_CTRL_L, NULL, 1, &v->bat->left);
+	device(GRID_X + cw + 24, 154, cw, IC_CTRL_R, NULL, 2, &v->bat->right);
 }
 
 static bool shown_btn(int k) {
@@ -436,7 +434,7 @@ static void popup(const struct view *v) {
 			swprintf(nm, 48, tr(S_N_DEV_TRACKER), i + 1);
 			label = nm;
 		}
-		device(36 + i % 2 * 296, LOW_Y + 18 + 60 * (i / 2 - v->scroll), 272, label, IC_COUNT, d);
+		device(36 + i % 2 * 296, LOW_Y + 18 + 60 * (i / 2 - v->scroll), 272, IC_COUNT, label, bat_role_side(d->role), d);
 	}
 	gx_clip_pop();
 	scroll_marks(LOW_Y + 14, LOW_Y + h, v->scroll, pop_rows(n), PROWS);
@@ -472,11 +470,11 @@ static void meta(int f, const WCHAR *m, float x1, float avail, float y) {
 }
 
 static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool line, bool hover) {
-	WCHAR t[24], m[160], c[32], dev[136], pct[16];
+	WCHAR t[24], m[160], c[32];
 	const WCHAR *title = h->icon == NI_BATTERY ? tr(S_N_LOW_BATTERY) : h->title;
 	bool bat = h->icon == NI_BATTERY, crit = crit_row(h);
-	int ft = gx_font(GF_DISPLAY, 22, 600), fb = gx_font(GF_TEXT, 20, 500), fs = gx_font(GF_TEXT, 20, 600);
-	float ty = bat || h->body[0] ? y + 1 : y + 15, tw, d;
+	int ft = gx_font(GF_DISPLAY, 22, 600), fb = gx_font(GF_TEXT, 20, 500);
+	float ty = bat || h->body[0] ? y + 1 : y + 15, tw;
 	if (crit) {
 		gx_fill_rrect(24, y - 1, 592, 60, 16, col_rgba(C_CRIT, 0.09f));
 		gx_stroke_rrect(24, y - 1, 592, 60, 16, 2, col_rgba(C_CRIT, 0.32f));
@@ -510,9 +508,7 @@ static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool
 	gx_text(ft, title, 96, ty, 300, 28, col_rgb(C_TEXT), GT_ELLIPSIS | GT_LINES(1));
 	meta(fb, m, 604, 508 - tw - 12, ty);
 	if (bat) {
-		notif_bat_text(h->bat_dev, h->bat_role, h->bat_pct, dev, pct);
-		d = gx_text(fb, dev, 96, y + 29, 508 - gx_measure(fs, pct, 0, GT_TNUM, NULL), 26, col_rgb(C_DEVICE), GT_TNUM | GT_ELLIPSIS);
-		gx_text(fs, pct, 96 + d, y + 29, 0, 26, col_rgb(crit ? C_CRIT_T : C_WARN_T), GT_TNUM);
+		notif_bat_line(h->bat_dev, h->bat_role, h->bat_pct, crit ? C_CRIT_T : C_WARN_T, 20, 96, y + 29, 508, 26, 0, true);
 	} else if (h->body[0]) {
 		gx_text(fb, h->body, 96, y + 29, 508, 26, col_rgb(C_ICON), GT_ELLIPSIS | GT_LINES(1));
 	}

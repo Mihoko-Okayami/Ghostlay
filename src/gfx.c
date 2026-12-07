@@ -115,11 +115,11 @@ static const struct icon_src icon_src[IC_COUNT] = {
 	[IC_CHECK_CIRCLE] = { { "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM8 12.3l2.8 2.8L16.2 9.5" } },
 	[IC_RESET] = { { "M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" } },
 	[IC_PALETTE] = { { "M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.4-.9-2.4 0-.9.8-1.6 1.7-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3ZM6.3 11a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0zM8.8 7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0zM13.8 7.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0z" } },
-	[IC_HEADSET] = { { "M3 9.5A2.5 2.5 0 0 1 5.5 7h13A2.5 2.5 0 0 1 21 9.5v5a2.5 2.5 0 0 1-2.5 2.5h-3l-2-2.5h-3L8.5 17h-3A2.5 2.5 0 0 1 3 14.5Z" } },
+	[IC_HEADSET] = { { "M4 9a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-2.2a1.5 1.5 0 0 1-1.3-.8l-.6-1.1a1 1 0 0 0-1.8 0l-.6 1.1a1.5 1.5 0 0 1-1.3.8H7a3 3 0 0 1-3-3ZM4 10.5H2v3h2M20 10.5h2v3h-2M8 6V4.5h8V6" } },
 	[IC_CONTROLLER] = { { "M8 7a4 4 0 0 1 8 0v3a4 4 0 0 1-8 0zM12 14v7M10.8 7.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0z" } },
 	[IC_CTRL_L] = { { "M6.82 14.98A9 6.6-18 1 1 19.8 8.69M9.23 11.71L14.71 20.83A2.2 2.2 0 0 0 18.73 19.13L15.97 8.84A3.7 3.7 0 1 0 9.23 11.71ZM12.39 9.8h.01" } },
 	[IC_CTRL_R] = { { "M17.18 14.98A9 6.6 18 1 0 4.2 8.69M14.77 11.71L9.29 20.83A2.2 2.2 0 0 1 5.27 19.13L8.03 8.84A3.7 3.7 0 1 1 14.77 11.71ZM11.61 9.8h-.01" } },
-	[IC_TRACKER] = { { "M5 13a7 7 0 1 0 14 0a7 7 0 1 0-14 0zM9.5 13a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0zM12 6V3" } },
+	[IC_TRACKER] = { { "M8.45 5.65A4.1 4.1 0 0 1 15.55 5.65C16.59 8.65 18.15 11.35 20.23 13.75A4.1 4.1 0 0 1 16.68 19.9C13.56 19.3 10.44 19.3 7.32 19.9A4.1 4.1 0 0 1 3.77 13.75C5.85 11.35 7.41 8.65 8.45 5.65ZM9.4 13.1a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0Z", "M11.2 17.4a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z" } },
 	[IC_MOVE] = { { "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" } },
 	[IC_BACKSPACE] = { { "M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zM12 9l6 6M18 9l-6 6" } },
 	[IC_TRASH] = { { "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" } },
@@ -939,7 +939,7 @@ float gx_measure(int font, const WCHAR *s, float w, int flags, int *lines) {
 		ml = flags >> 8 & 255;
 		*lines = ml && (int)m.lineCount > ml ? ml : (int)m.lineCount;
 	}
-	return m.width;
+	return flags & GT_TRAIL ? m.widthIncludingTrailingWhitespace : m.width;
 }
 
 void gx_ink(int font, const WCHAR *s, int flags, float *l, float *r) {
@@ -949,6 +949,16 @@ void gx_ink(int font, const WCHAR *s, int flags, float *l, float *r) {
 	bool ok = e && SUCCEEDED(IDWriteTextLayout_GetOverhangMetrics(e->l, &o));
 	*l = ok ? -o.left : 0;
 	*r = ok ? w + o.right : w;
+}
+
+float gx_badge_w(const WCHAR *s, float h) {
+	return fmaxf(h, gx_measure(gx_font(GF_TEXT, roundf(h * 0.65f), 700), s, 0, 0, NULL) + h * 0.6f);
+}
+
+void gx_badge(const WCHAR *s, float x, float y, float h, struct gx_color bg, struct gx_color fg) {
+	float w = gx_badge_w(s, h);
+	gx_fill_rrect(x, y, w, h, h * 0.3f, bg);
+	gx_text(gx_font(GF_TEXT, roundf(h * 0.65f), 700), s, x, y, w, h, fg, GT_CENTER);
 }
 
 float gx_baseline(int font) {

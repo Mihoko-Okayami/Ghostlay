@@ -36,6 +36,7 @@ void battery_init(void);
 void battery_update(double now);
 void battery_test_alert(void);
 int bat_role_str(int role);
+int bat_role_side(int role);
 
 #ifdef GL_TESTS
 void bat_summary(struct bat_snap *s);

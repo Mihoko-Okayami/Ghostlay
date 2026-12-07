@@ -26,6 +26,8 @@
 #define NOTIF_CAP 32
 #define TW 1024
 #define TH 256
+#define BAT_NAME 128
+#define BAT_VALUE 16
 
 static struct ovl ov;
 static struct gx_tex *tex;
@@ -368,20 +370,51 @@ void notif_config(bool v) {
 	glog("notifications %s", v ? "on" : "off");
 }
 
-void notif_bat_text(int dev, int role, int pct, WCHAR *name, WCHAR *value) {
+static void bat_text(int dev, int role, int pct, WCHAR *name, int *side, WCHAR *value) {
+	*side = 0;
 	if (dev >= BD_TRACKER && bat_role_str(role) > 0) {
-		put(name, 128, tr(bat_role_str(role)));
+		put(name, BAT_NAME, tr(bat_role_str(role)));
+		*side = bat_role_side(role);
 	} else if (dev >= BD_TRACKER) {
-		swprintf(name, 128, tr(S_N_DEV_TRACKER), dev - BD_TRACKER + 1);
+		swprintf(name, BAT_NAME, tr(S_N_DEV_TRACKER), dev - BD_TRACKER + 1);
+	} else if (dev == BD_HMD) {
+		put(name, BAT_NAME, tr(S_HEADSET));
 	} else {
-		put(name, 128, tr(dev == BD_HMD ? S_W_HEADSET : dev == BD_LEFT ? S_N_DEV_LEFT : S_N_DEV_RIGHT));
+		put(name, BAT_NAME, tr(S_N_DEV_CONTROLLER));
+		*side = dev == BD_LEFT ? 1 : 2;
 	}
-	value[0] = 0;
-	if (pct >= 0) {
-		wcscat(name, L" \u2013");
-		value[0] = L' ';
-		fmt_num(value + 1, 15, pct, 0, L"%");
+	fmt_num(value, BAT_VALUE, pct, 0, L"%");
+}
+
+float notif_bat_line(int dev, int role, int pct, uint32_t rgb, float size, float x, float y, float w, float h, int flags, bool paint) {
+	WCHAR name[BAT_NAME], value[BAT_VALUE];
+	const WCHAR *b;
+	int side, fn = gx_font(GF_TEXT, size, 500), fv = gx_font(GF_TEXT, size, 600);
+	float bh = size - 2, nw, bw, dw, vw, total;
+	bat_text(dev, role, pct, name, &side, value);
+	b = side ? tr(side == 1 ? S_W_SIDE_L : S_W_SIDE_R) : NULL;
+	nw = gx_measure(fn, name, 0, GT_TNUM, NULL);
+	bw = b ? gx_badge_w(b, bh) + 8 : 0;
+	dw = gx_measure(fn, L" \u2013 ", 0, GT_TRAIL, NULL);
+	vw = gx_measure(fv, value, 0, GT_TNUM, NULL);
+	total = nw + bw + dw + vw;
+	if (!paint) return total;
+	if (total > w) {
+		nw = fmaxf(0, nw - (total - w));
+		total = w;
 	}
+	if (flags & GT_CENTER) {
+		x = floorf(x + (w - total) / 2);
+	}
+	gx_text(fn, name, x, y, nw + 1, h, col_rgb(C_DEVICE), GT_TNUM | GT_ELLIPSIS);
+	x += nw;
+	if (b) {
+		gx_badge(b, x + 6, y + (h - bh) / 2, bh, col_rgba(0xFFFFFF, 0.14f), col_rgb(C_SOFT));
+		x += bw;
+	}
+	gx_text(fn, L" \u2013", x, y, 0, h, col_rgb(C_DEVICE), 0);
+	gx_text(fv, value, x + dw, y, 0, h, col_rgb(rgb), GT_TNUM);
+	return total;
 }
 
 static const WCHAR *suffix(const struct notif *n, WCHAR *b) {
@@ -416,13 +449,12 @@ static uint32_t initial(const WCHAR *title, WCHAR *letter) {
 }
 
 static void layout(const struct notif *n) {
-	WCHAR dev[136], pct[16], sfx[40];
+	WCHAR sfx[40];
 	float a, t, s, b;
 	int ft, fb;
 	if (n->icon == NI_BATTERY) {
-		notif_bat_text(n->bat_dev, n->bat_role, n->bat_pct, dev, pct);
 		a = gx_measure(gx_font(GF_DISPLAY, 26, 600), tr(S_N_LOW_BATTERY), 0, 0, NULL);
-		b = gx_measure(gx_font(GF_TEXT, 22, 500), dev, 0, GT_TNUM, NULL) + gx_measure(gx_font(GF_TEXT, 22, 600), pct, 0, GT_TNUM, NULL);
+		b = notif_bat_line(n->bat_dev, n->bat_role, n->bat_pct, 0, 22, 0, 0, 0, 0, 0, false);
 		cw = ceilf(fminf(fmaxf(fmaxf(a, b) + 52, 560), 800));
 		ch = 124;
 		return;
@@ -450,9 +482,7 @@ static void ring(float cx, float cy, float r, float sw, float f, struct gx_color
 }
 
 static void draw_alert(const struct notif *n, float x, float y, float f, bool crit) {
-	WCHAR dev[136], pct[16];
-	float cx = x + cw / 2, cy = y + 1, w2, w1, bx, d;
-	int f1, f2;
+	float cx = x + cw / 2, cy = y + 1;
 	gx_fill_circle(cx, cy, 39, col_rgb(crit ? 0x241417 : 0x121418));
 	if (crit) {
 		gx_stroke_circle(cx, cy, 39, 2, col_rgba(C_CRIT, 0.55f));
@@ -460,15 +490,8 @@ static void draw_alert(const struct notif *n, float x, float y, float f, bool cr
 	gx_stroke_circle(cx, cy, 32, 5, col_rgb(crit ? C_RING_CRIT : C_RING));
 	ring(cx, cy, 32, 5, f, col_rgb(crit ? C_CRIT : C_WARN));
 	notif_medallion(NI_BATTERY, crit ? NK_CRITICAL : NK_NORMAL, n->title, NULL, cx, cy, 25);
-	notif_bat_text(n->bat_dev, n->bat_role, n->bat_pct, dev, pct);
 	gx_text(gx_font(GF_DISPLAY, 26, 600), tr(S_N_LOW_BATTERY), x + 26, y + 48, cw - 52, 32, col_rgb(C_TEXT), GT_CENTER | GT_ELLIPSIS);
-	f1 = gx_font(GF_TEXT, 22, 500);
-	f2 = gx_font(GF_TEXT, 22, 600);
-	w2 = gx_measure(f2, pct, 0, GT_TNUM, NULL);
-	w1 = fminf(gx_measure(f1, dev, 0, GT_TNUM, NULL), cw - 52 - w2);
-	bx = floorf(cx - (w1 + w2) / 2);
-	d = gx_text(f1, dev, bx, y + 80, w1 + 1, 28, col_rgb(C_DEVICE), GT_TNUM | GT_ELLIPSIS);
-	gx_text(f2, pct, bx + d, y + 80, 0, 28, col_rgb(crit ? C_CRIT_T : C_WARN_T), GT_TNUM);
+	notif_bat_line(n->bat_dev, n->bat_role, n->bat_pct, crit ? C_CRIT_T : C_WARN_T, 22, x + 26, y + 80, cw - 52, 28, GT_CENTER, true);
 }
 
 void notif_medallion(int icon, int kind, const WCHAR *title, struct gx_bmp *b, float cx, float cy, float r) {
@@ -1036,8 +1059,8 @@ static int blind_test(void) {
 
 int notif_selftest(void) {
 	static struct notif n;
-	WCHAR nm[128], val[16], trk[64];
-	int fail = 0, want[NOTIF_CAP] = { 3, NOTIF_CAP + 1, 0, 1, 2 }, i;
+	WCHAR nm[BAT_NAME], val[BAT_VALUE], trk[64];
+	int fail = 0, want[NOTIF_CAP] = { 3, NOTIF_CAP + 1, 0, 1, 2 }, side, i;
 	for (i = 5; i < NOTIF_CAP; i++) {
 		want[i] = i - 1;
 	}
@@ -1051,14 +1074,16 @@ int notif_selftest(void) {
 		fail += !pop() || _wtoi(cur.title) != want[i];
 	}
 	fail += pop();
-	if (fail) {
-		glog("notif: battery priority queue selftest failed");
-	}
-	notif_bat_text(BD_TRACKER + 1, BR_LEFT_FOOT, 14, nm, val);
-	fail += wcsncmp(nm, tr(S_W_LEFT_FOOT), wcslen(tr(S_W_LEFT_FOOT))) != 0;
+	bat_text(BD_TRACKER + 1, BR_LEFT_FOOT, 14, nm, &side, val);
+	fail += wcscmp(nm, tr(S_W_FOOT)) != 0 || side != 1 || !val[0];
 	swprintf(trk, ARRAYSIZE(trk), tr(S_N_DEV_TRACKER), 2);
-	notif_bat_text(BD_TRACKER + 1, BR_NONE, 14, nm, val);
-	fail += wcsncmp(nm, trk, wcslen(trk)) != 0;
+	bat_text(BD_TRACKER + 1, BR_NONE, 14, nm, &side, val);
+	fail += wcscmp(nm, trk) != 0 || side != 0;
+	bat_text(BD_RIGHT, BR_NONE, 50, nm, &side, val);
+	fail += wcscmp(nm, tr(S_N_DEV_CONTROLLER)) != 0 || side != 2;
+	if (fail) {
+		glog("notif: alert priority queue or battery text selftest failed");
+	}
 	return fail + burst_test() + initial_test() + hist_test() + dnd_test() + lost_test() + blind_test();
 }
 

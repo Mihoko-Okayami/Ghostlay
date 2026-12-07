@@ -31,7 +31,7 @@ struct gx_stop { float pos; struct gx_color c; };
 
 enum gx_family { GF_DISPLAY, GF_TEXT };
 
-enum { GT_CENTER = 1, GT_RIGHT = 2, GT_ELLIPSIS = 4, GT_WRAP = 16, GT_TNUM = 32, GT_PNUM = 64, GT_TIGHT = 128 };
+enum { GT_CENTER = 1, GT_RIGHT = 2, GT_ELLIPSIS = 4, GT_TRAIL = 8, GT_WRAP = 16, GT_TNUM = 32, GT_PNUM = 64, GT_TIGHT = 128 };
 
 enum gx_icon {
 	IC_GEAR, IC_STOPWATCH, IC_PREV, IC_PLAY, IC_PAUSE, IC_NEXT, IC_UNLINK, IC_BATTERY, IC_BELL, IC_BELL_OFF, IC_CHECK, IC_WARNING, IC_GHOST,
@@ -70,6 +70,8 @@ int gx_font(enum gx_family f, float size, int weight);
 float gx_text(int font, const WCHAR *s, float x, float y, float w, float h, struct gx_color c, int flags);
 float gx_measure(int font, const WCHAR *s, float w, int flags, int *lines);
 void gx_ink(int font, const WCHAR *s, int flags, float *l, float *r);
+float gx_badge_w(const WCHAR *s, float h);
+void gx_badge(const WCHAR *s, float x, float y, float h, struct gx_color bg, struct gx_color fg);
 float gx_baseline(int font);
 void gx_icon(enum gx_icon i, float x, float y, float size, float sw, struct gx_color c);
 struct gx_bmp *gx_bmp_new(int w, int h);

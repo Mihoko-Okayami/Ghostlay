@@ -817,7 +817,7 @@ static void legend(float x, float y, float w, enum gx_icon ic, uint32_t icc, enu
 
 static void pg_battery(void) {
 	static const enum gx_icon di[3] = { IC_HEADSET, IC_CONTROLLER, IC_TRACKER };
-	static const enum str_id dn[3] = { S_W_HEADSET, S_BP_CONTROLLERS, S_W_TRACKERS };
+	static const enum str_id dn[3] = { S_HEADSET, S_BP_CONTROLLERS, S_W_TRACKERS };
 	WCHAR pb[16], ab[64];
 	const WCHAR *s = tr(S_BP_NOTIFS_OFF);
 	float r = hdr_close(), y, x, cw, w[3], sum = 0;
