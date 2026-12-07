@@ -35,6 +35,7 @@
 #define TIME_FL (GT_PNUM | GT_TIGHT)
 #define GRID_X 267
 #define GRID_W 337
+#define TIME_W (GRID_X - 16 - TIME_X)
 #define TRAY_Y 214
 #define TRAY_H 56
 #define BTN_X 480
@@ -88,8 +89,8 @@ static struct {
 
 static struct {
 	WCHAR key[48], tm[16], date[80];
-	float tx, dx, dy, k, tl, tr, l, r;
-} lay;
+	float fs, tx, dx, dy, k, tl, br, ax, ox, l, r;
+} lay = { .fs = 82 };
 
 static const HmdMatrix34_t xso_left = { { { -0.083190f, 0.075290f, -0.993685f, -0.052032f }, { -0.776694f, -0.629640f, 0.017317f, 0.015226f }, { -0.624360f, 0.773230f, 0.110858f, 0.138261f } } };
 static const uint32_t lvl_fill[3] = { 0xD9DCE1, C_WARN, C_CRIT }, lvl_text[3] = { C_TEXT, C_WARN, C_INK };
@@ -109,34 +110,85 @@ static bool bars(int n) {
 }
 
 static int time_font(void) {
-	return gx_font(GF_DISPLAY, g_cfg.clock24 ? 82 : 88, 600);
+	return gx_font(GF_DISPLAY, lay.fs, 600);
+}
+
+static int ampm_font(void) {
+	return gx_font(GF_DISPLAY, 26, 600);
+}
+
+static WCHAR widest(const float *dw, int hi) {
+	int i, k = 0;
+	for (i = 1; i <= hi; i++) {
+		k = dw[i] > dw[k] ? i : k;
+	}
+	return (WCHAR)(L'0' + k);
+}
+
+static float fs12(bool first) {
+	static float keep[2];
+	WCHAR ap[16], t[6] = L"1?:??", dg[2] = L"0";
+	float l, r, w = 0, dw[10], tl, tr, fs;
+	int ft, i;
+	if (keep[first] > 0) return keep[first];
+	for (i = 0; i < LANG_COUNT * 2; i++) {
+		if (first != lang_ampm_first(i / 2)) continue;
+		lang_ampm(i / 2, i % 2, ap, 16);
+		gx_ink(ampm_font(), ap, 0, &l, &r);
+		w = fmaxf(w, first ? gx_measure(ampm_font(), ap, 0, 0, NULL) - l : r);
+	}
+	for (fs = 82; fs > 60; fs -= 2) {
+		ft = gx_font(GF_DISPLAY, fs, 600);
+		for (i = 0; i < 10; i++) {
+			dg[0] = (WCHAR)(L'0' + i);
+			dw[i] = gx_measure(ft, dg, 0, TIME_FL, NULL);
+		}
+		t[1] = widest(dw, 2);
+		t[3] = widest(dw, 5);
+		t[4] = widest(dw, 9);
+		gx_ink(ft, t, TIME_FL, &tl, &tr);
+		if ((first ? w + 8 + tr : gx_measure(ft, t, 0, TIME_FL, NULL) + 8 + w - tl) <= TIME_W) break;
+	}
+	if (w > 0) {
+		keep[first] = fs;
+	}
+	return fs;
 }
 
 static void fit(const SYSTEMTIME *st) {
-	WCHAR key[48], d[64];
+	WCHAR key[48];
 	int ft, fr, i;
-	float s = 32;
+	float s = 32, al = 0, ar = 0, ink;
+	bool first = !g_cfg.clock24 && lang_ampm_first(g_cfg.lang);
 	swprintf(key, 48, L"%d %d %d:%d %d %d %d", g_cfg.lang, g_cfg.clock24, st->wHour, st->wMinute, st->wDayOfWeek, st->wDay, st->wMonth);
 	if (!wcscmp(key, lay.key)) return;
 	wcscpy(lay.key, key);
 	fmt_time(lay.tm, 16, st, g_cfg.clock24);
+	if (!g_cfg.clock24) {
+		gx_ink(ampm_font(), fmt_ampm(st), 0, &al, &ar);
+	}
+	lay.fs = g_cfg.clock24 ? 82 : fs12(first);
 	ft = time_font();
+	gx_ink(ft, lay.tm, TIME_FL, &lay.tl, &ink);
+	lay.ox = 0;
+	lay.ax = gx_measure(ft, lay.tm, 0, TIME_FL, NULL) + 8;
+	lay.br = g_cfg.clock24 ? ink : lay.ax + ar;
+	if (first) {
+		lay.ax = 0;
+		lay.ox = gx_measure(ampm_font(), fmt_ampm(st), 0, 0, NULL) + 8;
+		lay.br = lay.ox + ink;
+		lay.tl = al;
+	}
 	fr = gx_font(GF_TEXT, REF_PX, 600);
-	gx_ink(ft, lay.tm, TIME_FL, &lay.tl, &lay.tr);
 	for (i = 0; i < 3; i++) {
-		fmt_date_wd(d, 64, st, i);
-		if (g_cfg.clock24) {
-			put(lay.date, 80, d);
-		} else {
-			swprintf(lay.date, 80, L"%ls · %ls", fmt_ampm(st), d);
-		}
+		fmt_date_wd(lay.date, 80, st, i);
 		gx_ink(fr, lay.date, 0, &lay.l, &lay.r);
-		s = lay.r > lay.l ? fminf(32, floorf(20 * REF_PX * (lay.tr - lay.tl) / (lay.r - lay.l)) / 20) : 32;
+		s = lay.r > lay.l ? fminf(32, floorf(20 * REF_PX * (lay.br - lay.tl) / (lay.r - lay.l)) / 20) : 32;
 		if (s >= (i ? 17 : 19)) break;
 	}
 	lay.k = s / REF_PX;
 	lay.tx = TIME_X - lay.tl;
-	lay.dx = TIME_X - lay.k * lay.l + (s < 32 ? (lay.tr - lay.tl - lay.k * (lay.r - lay.l)) / 2 : 0);
+	lay.dx = TIME_X - lay.k * lay.l + (s < 32 ? (lay.br - lay.tl - lay.k * (lay.r - lay.l)) / 2 : 0);
 	lay.dy = DATE_BASE - lay.k * gx_baseline(fr);
 }
 
@@ -148,29 +200,24 @@ static void card_bg(float y, float ch) {
 
 static void top_zone(const struct view *v) {
 	WCHAR hh[16], *mm;
-	const WCHAR *ap;
-	int ft = time_font(), fr = gx_font(GF_TEXT, REF_PX, 600);
-	float y = g_cfg.clock24 ? 85 : 84, h = g_cfg.clock24 ? 82 : 88, x, dw;
-	size_t n;
+	int ft, fa = ampm_font(), fr = gx_font(GF_TEXT, REF_PX, 600);
+	float y, h, x;
 	fit(&v->st);
+	ft = time_font();
+	h = lay.fs;
+	y = 85 - (lay.fs - 82) / 6;
 	put(hh, 16, lay.tm);
 	mm = wcschr(hh, L':');
-	if (!mm) return;
 	*mm++ = 0;
-	x = lay.tx + gx_text(ft, hh, lay.tx, y, 0, h, col_rgb(C_TEXT), TIME_FL);
+	x = lay.tx + lay.ox;
+	x += gx_text(ft, hh, x, y, 0, h, col_rgb(C_TEXT), TIME_FL);
 	x += gx_text(ft, L":", x, y, 0, h, col_accent(), TIME_FL);
 	gx_text(ft, mm, x, y, 0, h, col_rgb(C_TEXT), TIME_FL);
-	gx_transform(lay.k, lay.dx, lay.dy);
-	if (g_cfg.clock24) {
-		gx_text(fr, lay.date, 0, 0, 0, 24, col_rgb(C_SOFT), 0);
-	} else {
-		ap = fmt_ampm(&v->st);
-		n = wcslen(ap);
-		dw = gx_measure(fr, lay.date, 0, 0, NULL);
-		gx_text(fr, ap, 0, 0, 0, 24, col_rgb(C_TEXT), 0);
-		gx_text(fr, L" · ", dw - gx_measure(fr, lay.date + n, 0, 0, NULL), 0, 0, 24, col_rgb(0x7D8490), 0);
-		gx_text(fr, lay.date + n + 3, dw - gx_measure(fr, lay.date + n + 3, 0, 0, NULL), 0, 0, 24, col_rgb(C_SOFT), 0);
+	if (!g_cfg.clock24) {
+		gx_text(fa, fmt_ampm(&v->st), lay.tx + lay.ax, y + (h - 24) / 2 + gx_baseline(ft) - gx_baseline(fa), 0, 24, col_rgb(C_SOFT), 0);
 	}
+	gx_transform(lay.k, lay.dx, lay.dy);
+	gx_text(fr, lay.date, 0, 0, 0, 24, col_rgb(C_SOFT), 0);
 	gx_transform(1, 0, 0);
 }
 
@@ -1357,7 +1404,7 @@ int watch_render_samples(const WCHAR *dir) {
 
 static int fit_case(bool h24, int lang, int hour, int minute, int wday, int day, int mon) {
 	SYSTEMTIME st = { 2026, (WORD)mon, (WORD)wday, (WORD)day, (WORD)hour, (WORD)minute, 0, 0 };
-	WCHAR d[80], f[64];
+	WCHAR d[80];
 	float tl, tr, dl, dr, sz[3], l, r, size;
 	int fr, i, want, wd = -1;
 	bool bad;
@@ -1367,25 +1414,21 @@ static int fit_case(bool h24, int lang, int hour, int minute, int wday, int day,
 	fit(&st);
 	fr = gx_font(GF_TEXT, REF_PX, 600);
 	for (i = 0; i < 3; i++) {
-		fmt_date_wd(f, 64, &st, i);
-		if (h24) {
-			put(d, 80, f);
-		} else {
-			swprintf(d, 80, L"%ls · %ls", fmt_ampm(&st), f);
-		}
+		fmt_date_wd(d, 80, &st, i);
 		gx_ink(fr, d, 0, &l, &r);
-		sz[i] = fminf(32, floorf(20 * REF_PX * (lay.tr - lay.tl) / (r - l)) / 20);
+		sz[i] = fminf(32, floorf(20 * REF_PX * (lay.br - lay.tl) / (r - l)) / 20);
 		wd = wd < 0 && !wcscmp(d, lay.date) ? i : wd;
 	}
 	want = sz[0] >= 19 ? 0 : sz[1] >= 17 ? 1 : 2;
 	size = lay.k * REF_PX;
 	tl = lay.tx + lay.tl;
-	tr = lay.tx + lay.tr;
+	tr = lay.tx + lay.br;
 	dl = lay.dx + lay.k * lay.l;
 	dr = lay.dx + lay.k * lay.r;
 	bad = fabsf(tl - TIME_X) > 1e-3f || wd != want || fabsf(size - sz[want]) > 1e-4f || fabsf(size * 20 - roundf(size * 20)) > 1e-3f || size > 32;
 	bad |= size < 32 ? fabsf(dl - tl) > 0.25f || fabsf(dr - tr) > 0.25f : fabsf(dl - tl) > 1e-3f || dr > tr + 0.25f;
 	bad |= fabsf(lay.dy + lay.k * gx_baseline(fr) - DATE_BASE) > 1e-3f;
+	bad |= lay.fs > 60 && tr > TIME_X + TIME_W + 0.25f;
 	if (bad) {
 		glog("watch: fit %02d:%02d %s lang %d weekday %d: time ink %.2f-%.2f, date ink %.2f-%.2f at %.2f px, form %d (want %d)", hour, minute, h24 ? "24h" : "12h", lang, wday, tl, tr, dl, dr, size, wd, want);
 	}
@@ -1398,6 +1441,7 @@ static int fit_test(void) {
 		{ true, LANG_EN, 21, 47, 5, 23, 10 }, { true, LANG_EN, 1, 5, 5, 23, 10 }, { true, LANG_EN, 11, 11, 5, 23, 10 }, { true, LANG_EN, 0, 0, 3, 30, 9 },
 		{ false, LANG_EN, 1, 5, 3, 30, 9 }, { false, LANG_EN, 1, 11, 3, 30, 9 }, { false, LANG_EN, 12, 59, 3, 30, 9 }, { false, LANG_EN, 10, 0, 4, 24, 12 }, { false, LANG_EN, 21, 47, 6, 28, 2 },
 		{ true, LANG_FR, 21, 47, 3, 30, 9 }, { true, LANG_FR, 1, 11, 3, 30, 9 }, { false, LANG_FR, 9, 47, 3, 30, 9 }, { false, LANG_FR, 12, 59, 4, 31, 12 }, { true, LANG_FR, 10, 0, 6, 1, 8 },
+		{ false, LANG_JA, 21, 47, 5, 23, 10 }, { false, LANG_KO, 12, 59, 3, 30, 9 }, { false, LANG_HU, 10, 0, 6, 28, 2 }, { false, LANG_ZH_HANT, 1, 11, 3, 30, 9 },
 	};
 	struct cfg saved = g_cfg;
 	int fail = 0, i;

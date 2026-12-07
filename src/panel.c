@@ -715,15 +715,19 @@ static void pg_watch(void) {
 static void preview(float x, float y) {
 	SYSTEMTIME t;
 	WCHAR b[16], d[64], *c;
-	float w;
+	float w = 0;
+	bool first = !g_cfg.clock24 && lang_ampm_first(g_cfg.lang);
 	now_time(&t);
 	fmt_time(b, 16, &t, g_cfg.clock24);
 	c = wcschr(b, L':');
 	*c = 0;
-	w = text(F_D52, b, x, y, 0, 56, col_rgb(C_TEXT), GT_TNUM);
+	if (first) {
+		w = text(F_D24, fmt_ampm(&t), x, y + 23.5f, 0, 32, col_rgb(C_SOFT), 0) + 8;
+	}
+	w += text(F_D52, b, x + w, y, 0, 56, col_rgb(C_TEXT), GT_TNUM);
 	w += text(F_D52, L":", x + w, y, 0, 56, col_accent(), GT_TNUM);
 	w += text(F_D52, c + 1, x + w, y, 0, 56, col_rgb(C_TEXT), GT_TNUM);
-	if (!g_cfg.clock24) {
+	if (!g_cfg.clock24 && !first) {
 		text(F_D24, fmt_ampm(&t), x + w + 8, y + 23.5f, 0, 32, col_rgb(C_SOFT), 0);
 	}
 	fmt_date_wd(d, 64, &t, 1);
