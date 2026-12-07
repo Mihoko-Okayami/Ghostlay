@@ -49,6 +49,7 @@ bool notif_dnd(void);
 void notif_dnd_set(bool on);
 int notif_hist_read(int n, struct notif_hist *out);
 uint32_t notif_hist_version(void);
+void notif_hist_clear(void);
 void notif_hist_open(bool open);
 bool notif_hist_seen(uint32_t id);
 int notif_badge(WCHAR *b, int cap);

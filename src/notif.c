@@ -242,9 +242,8 @@ static void remember(const struct notif *n, const SYSTEMTIME *at) {
 	ReleaseSRWLockExclusive(&lk);
 }
 
-static void hist_clear(void) {
+void notif_hist_clear(void) {
 	AcquireSRWLockExclusive(&lk);
-	memset(hist, 0, sizeof(hist));
 	hh = hn = 0;
 	hver++;
 	ReleaseSRWLockExclusive(&lk);
@@ -675,7 +674,7 @@ void notif_shutdown(void) {
 	qh = qn = 0;
 	dnd = viewing = false;
 	ReleaseSRWLockExclusive(&lk);
-	hist_clear();
+	notif_hist_clear();
 }
 
 void notif_blank(struct notif *n, int origin) {
@@ -790,10 +789,9 @@ static int hist_test(void) {
 	static struct notif n;
 	static struct notif_hist h[HIST_CAP + 1];
 	SYSTEMTIME st = { 2026, 10, 5, 23, 21, 0, 0, 0 };
-	const uint8_t *z = (const uint8_t *)hist;
 	int fail = 0, i, k, x, y, c;
 	uint32_t v;
-	hist_clear();
+	notif_hist_clear();
 	v = notif_hist_version();
 	test_card(&n);
 	for (i = 0; i < HIST_CAP + 5; i++) {
@@ -826,11 +824,8 @@ static int hist_test(void) {
 	test_card(&n);
 	remember(&n, &st);
 	fail += notif_hist_read(1, h) != HIST_CAP || h[0].img[5] != 0 || h[0].count != 0;
-	hist_clear();
+	notif_hist_clear();
 	fail += notif_hist_read(1, h) != 0;
-	for (i = 0; i < (int)sizeof(hist); i++) {
-		fail += z[i] != 0;
-	}
 	if (fail) {
 		glog("notif: history selftest failed (%d)", fail);
 	}
@@ -852,7 +847,7 @@ static int dnd_test(void) {
 	WCHAR b[8];
 	uint32_t v, id;
 	int fail = 0, i, c;
-	hist_clear();
+	notif_hist_clear();
 	qh = qn = 0;
 	notif_config(true);
 	notif_dnd_set(false);
@@ -915,7 +910,7 @@ static int dnd_test(void) {
 	notif_dnd_set(true);
 	fail += qn != 2 || notif_hist_read(2, h) != 13 || wcscmp(h[0].title, L"Mihoko") || wcscmp(h[1].title, L"udp") || !h[0].missed || !h[1].missed;
 	fail += !pop() || cur.icon != NI_BATTERY || !pop() || cur.origin != NO_TEST || pop();
-	hist_clear();
+	notif_hist_clear();
 	fail += notif_badge(b, ARRAYSIZE(b)) != 0 || b[0];
 	dc_card(&n, NO_UDP, NI_DEFAULT, L"", L"");
 	for (i = 0; i < HIST_CAP + 5; i++) {
@@ -943,7 +938,7 @@ static int dnd_test(void) {
 	notif_config(true);
 	fail += notif_dnd() || notif_hist_read(1, h) != HIST_CAP || h[0].id != id || unseen() != 1;
 	fail += !notif_push(&n) || qn != 1 || !pop() || notif_hist_read(0, NULL) != HIST_CAP;
-	hist_clear();
+	notif_hist_clear();
 	qh = qn = 0;
 	if (fail) {
 		glog("notif: do not disturb / missed / master switch selftest failed (%d)", fail);
@@ -955,7 +950,7 @@ static int lost_test(void) {
 	static struct notif n;
 	static struct notif_hist h[2];
 	int fail = 0;
-	hist_clear();
+	notif_hist_clear();
 	qh = qn = 0;
 	active = false;
 	notif_config(true);
@@ -968,7 +963,7 @@ static int lost_test(void) {
 	start = now_s() - dur - OUT_S - 1;
 	notif_update(0);
 	fail += active || notif_hist_read(2, h) != 1 || !h[0].missed || h[0].seen || wcscmp(h[0].body, L"y");
-	hist_clear();
+	notif_hist_clear();
 	qh = qn = 0;
 	if (fail) {
 		glog("notif: unshown card selftest failed (%d)", fail);

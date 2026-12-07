@@ -48,7 +48,6 @@
 #define OPEN_S 0.15
 #define SNAP_S 0.12
 #define DWELL_S 0.28f
-#define SEEN_FAST 3.0f
 #define DZ 0.25f
 #define DZ_ON 0.30f
 #define DZ_OFF 0.20f
@@ -59,7 +58,7 @@
 #define SAMPLES 14
 #endif
 
-enum { T_NONE, T_DND, T_HIST, T_GEAR, T_PREV, T_TOGGLE, T_NEXT, T_TRACKERS, T_POPUP };
+enum { T_NONE, T_DND, T_HIST, T_GEAR, T_PREV, T_TOGGLE, T_NEXT, T_TRACKERS, T_POPUP, T_CLEAR };
 
 struct view {
 	SYSTEMTIME st;
@@ -83,7 +82,7 @@ static struct {
 	SYSTEMTIME st;
 	bool dirty, has_cover, card, popup, hist, dnd, stick;
 	int hover, press, up, sec, hn, missed, hrow;
-	float alpha, title_w, mq_shift, op, clip, lx, ly, scroll, vel, from, to, dwell;
+	float alpha, title_w, mq_shift, op, clip, lx, ly, scroll, from, to, dwell;
 	double t_title, press_end, open_t, snap_t;
 	uint32_t cfg_gen, gfx_gen, bat_ver, med_ver, nver, hgen, dwell_id;
 	WCHAR badge[4];
@@ -151,7 +150,7 @@ static void fit(const SYSTEMTIME *st) {
 
 static void card_bg(float y, float ch) {
 	gx_shadow_rrect(12, y, 616, ch, 24, 12, 4, col_rgba(0, 0.32f));
-	gx_fill_rrect(12, y, 616, ch, 24, col_rgba(C_CARD, 0.95f));
+	gx_fill_rrect(12, y, 616, ch, 24, col_rgb(C_CARD));
 	gx_stroke_rrect(12, y, 616, ch, 24, 2, col_rgba(0xFFFFFF, 0.07f));
 }
 
@@ -349,15 +348,15 @@ static int btn_at(float px, float py) {
 static void tray_button(const struct view *v, int k, enum gx_icon ic) {
 	float cx = btn_cx(k), r = v->press == k ? 18.5f : 20, s = v->press == k ? 20 : 22, sw = 2.1f;
 	struct gx_color ink = col_rgb(C_ICON);
-	if (k == T_HIST && v->hist) {
+	if (k == T_DND && v->dnd) {
 		gx_fill_circle(cx, BTN_Y, r, col_accent());
 		ink = col_on(g_cfg.accent);
-	} else if (k == T_DND && v->dnd) {
-		gx_fill_circle(cx, BTN_Y, r, col_accent_soft());
-		gx_stroke_circle(cx, BTN_Y, r - 1, 2, col_accent());
-		ink = col_accent();
 		ic = IC_MOON_FILL;
 		sw = 1;
+	} else if (k == T_HIST && v->hist) {
+		gx_fill_circle(cx, BTN_Y, r, col_rgba(0xFFFFFF, v->hover == k ? 0.1f : 0.04f));
+		gx_stroke_circle(cx, BTN_Y, r - 1, 2, col_accent());
+		ink = col_accent();
 	} else if (v->hover == k) {
 		gx_fill_circle(cx, BTN_Y, r, col_accent_soft());
 		gx_stroke_circle(cx, BTN_Y, r - 1, 2, col_accent_mid());
@@ -396,7 +395,7 @@ static void tray(const struct view *v) {
 		c = col_rgb(C_DIM);
 	}
 	if (s) {
-		gx_text(f, s, chip_right(), BTN_Y - 12, 0, 24, c, GT_RIGHT);
+		gx_text(f, s, 176, BTN_Y - 12, chip_right() - 176, 24, c, GT_RIGHT | GT_ELLIPSIS);
 	}
 	if (g_cfg.notif_on) {
 		tray_button(v, T_DND, IC_MOON);
@@ -462,7 +461,7 @@ static void meta(int f, const WCHAR *m, float x1, float avail, float y) {
 	if (hi > 0 && gx_measure(f, m, 0, 0, NULL) > avail) {
 		while (lo < hi) {
 			mid = (lo + hi) / 2;
-			swprintf(b, 176, L"…%ls", m + mid);
+			swprintf(b, ARRAYSIZE(b), L"…%ls", m + mid);
 			if (gx_measure(f, b, 0, 0, NULL) <= avail) {
 				hi = mid;
 			} else {
@@ -470,7 +469,7 @@ static void meta(int f, const WCHAR *m, float x1, float avail, float y) {
 			}
 		}
 		lo += IS_LOW_SURROGATE(m[lo]);
-		swprintf(b, 176, L"…%ls", m + lo);
+		swprintf(b, ARRAYSIZE(b), L"…%ls", m + lo);
 		m = b;
 	}
 	gx_text(f, m, x1, y, 0, 28, col_rgb(C_DIM), GT_RIGHT);
@@ -523,14 +522,30 @@ static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool
 	}
 }
 
-static void hist_head(int missed) {
+static float clear_x(void) {
+	return 604 - 24 - gx_measure(gx_font(GF_TEXT, 18, 600), tr(S_W_CLEAR), 0, 0, NULL);
+}
+
+static void hist_head(const struct view *v, int missed) {
 	WCHAR s[32];
 	int f = gx_font(GF_TEXT, 18, 600);
-	float x = 36 + gx_text(f, tr(S_W_RECENT), 36, LOW_Y + 12, 0, 24, col_rgb(C_DIM), 0);
+	float cx = clear_x(), mw = 0, tw, x;
+	struct gx_color c = v->hover == T_CLEAR ? col_accent() : col_rgb(C_DIM);
+	if (v->press == T_CLEAR) {
+		c = col_accent_mid();
+	}
+	gx_icon(IC_TRASH, cx, LOW_Y + 15, 18, 2, c);
+	gx_text(f, tr(S_W_CLEAR), cx + 24, LOW_Y + 12, 0, 24, c, 0);
+	if (missed > 0) {
+		swprintf(s, ARRAYSIZE(s), tr(missed == 1 ? S_W_MISSED_ONE : S_W_MISSED), missed);
+		mw = 18 + gx_measure(f, L"\u00b7", 0, 0, NULL) + 22 + gx_measure(f, s, 0, 0, NULL);
+	}
+	tw = fminf(gx_measure(f, tr(S_W_RECENT), 0, 0, NULL), cx - 24 - 36 - mw);
+	gx_text(f, tr(S_W_RECENT), 36, LOW_Y + 12, tw + 1, 24, col_rgb(C_DIM), GT_ELLIPSIS);
 	if (missed <= 0) return;
-	x += 12 + gx_text(f, L"·", x + 6, LOW_Y + 12, 0, 24, col_rgb(0x6F7580), 0);
+	x = 36 + tw;
+	x += 12 + gx_text(f, L"\u00b7", x + 6, LOW_Y + 12, 0, 24, col_rgb(0x6F7580), 0);
 	gx_icon(IC_MOON_FILL, x, LOW_Y + 16, 16, 1.2f, col_accent());
-	swprintf(s, 32, tr(missed == 1 ? S_W_MISSED_ONE : S_W_MISSED), missed);
 	gx_text(f, s, x + 22, LOW_Y + 12, 0, 24, col_accent(), 0);
 }
 
@@ -547,7 +562,7 @@ static void hist_card(const struct view *v) {
 		return;
 	}
 	card_bg(LOW_Y, hist_h(n));
-	hist_head(v->missed);
+	hist_head(v, v->missed);
 	gx_clip_push(14, LIST_Y - 1, 612, ROW_H * HROWS + 2);
 	for (i = first; i < n && i <= first + HROWS; i++) {
 		y = LIST_Y + ROW_H * (i - v->scroll);
@@ -620,12 +635,13 @@ static bool draw(struct gx_tex *t, const struct view *v) {
 	top_zone(v);
 	grid(v);
 	if (v->hist && v->fade < 1) {
+		gx_fill_rrect(12, LOW_Y, 616, hist_h(v->hn), 24, col_rgb(C_CARD));
 		gx_layer_push(v->fade);
 		hist_card(v);
 		gx_layer_pop();
 	} else if (v->hist) {
 		hist_card(v);
-	} else if (v->popup && v->bat->ntrk > 0) {
+	} else if (v->popup) {
 		popup(v);
 	} else if (v->card) {
 		media_card(v);
@@ -657,19 +673,20 @@ static void marquee(float tw, double t, float *shift, float *op) {
 static void sync_media(double now) {
 	uint32_t v = media_version();
 	const struct media_snap *s;
-	bool nt, card;
+	bool nt, card, up;
 	if (v != w.med_ver || w.gfx_gen != g_gfx_gen) {
 		s = media_lock();
 		nt = wcscmp(w.m.title, s->title) != 0;
-		if (!s->has_cover) {
+		up = s->has_cover && (!w.m.has_cover || memcmp(w.m.cover, s->cover, sizeof(s->cover)) || w.gfx_gen != g_gfx_gen);
+		w.m = *s;
+		media_unlock();
+		if (!w.m.has_cover) {
 			w.has_cover = false;
-		} else if (!w.m.has_cover || memcmp(w.m.cover, s->cover, sizeof(s->cover)) || w.gfx_gen != g_gfx_gen) {
-			w.has_cover = gx_bmp_set(w.cover, s->cover, ICON_PX * 4);
+		} else if (up) {
+			w.has_cover = gx_bmp_set(w.cover, w.m.cover, ICON_PX * 4);
 		}
 		w.med_ver = v;
 		w.gfx_gen = g_gfx_gen;
-		w.m = *s;
-		media_unlock();
 		if (nt) {
 			w.title_w = gx_measure(gx_font(GF_DISPLAY, 22, 600), w.m.title, 0, 0, NULL);
 			w.t_title = now;
@@ -716,6 +733,7 @@ static int target(float px, float py) {
 	int k = btn_at(px, py), i;
 	if (k) return k;
 	if (g_bat.ntrk > 0 && py >= 86 && py < 146 && px >= GRID_X + cw + 12 && px < 616) return T_TRACKERS;
+	if (w.hist && w.hn > 0 && py >= LOW_Y + 4 && py < LIST_Y && px >= clear_x() - 12 && px < 616) return T_CLEAR;
 	if (w.hist || (w.popup && g_bat.ntrk > 0)) return px >= 12 && px < 628 && py >= LOW_Y && py < LOW_Y + lower_h() ? T_POPUP : T_NONE;
 	for (i = 0; w.card && i < 3; i++) {
 		if (hypotf(px - (380 + 92 * i), py - (LOW_Y + 52)) <= 40) return T_PREV + i;
@@ -738,7 +756,7 @@ static void press(int k, double end) {
 }
 
 static void scroll_reset(void) {
-	w.scroll = w.vel = 0;
+	w.scroll = 0;
 	w.snap_t = -1;
 	w.stick = false;
 	laser_stick(&w.lt, false);
@@ -783,7 +801,7 @@ static void activate(int k) {
 	if (w.popup && k != T_TRACKERS && k != T_POPUP) {
 		pop_show(false);
 	}
-	if (w.hist && k != T_HIST && k != T_POPUP && k != T_DND) {
+	if (w.hist && k != T_HIST && k != T_POPUP && k != T_DND && k != T_CLEAR) {
 		hist_show(false);
 	}
 	if (!k || k == T_POPUP) return;
@@ -796,6 +814,8 @@ static void activate(int k) {
 		hist_show(!w.hist);
 	} else if (k == T_TRACKERS) {
 		pop_show(!w.popup);
+	} else if (k == T_CLEAR) {
+		notif_hist_clear();
 	} else {
 		media_cmd(k - T_PREV);
 	}
@@ -874,7 +894,6 @@ static void scroll_step(double now, float dt, float sx, float sy) {
 			w.snap_t = -1;
 		}
 	}
-	w.vel = dt > 0 ? fabsf(p - w.scroll) / dt : 0;
 	if (p != w.scroll) {
 		w.scroll = p;
 		w.dirty = true;
@@ -894,7 +913,7 @@ static uint32_t dwell_step(double now, float dt) {
 		w.dwell = 0;
 		return 0;
 	}
-	if (w.vel > SEEN_FAST || now - w.open_t < OPEN_S) return 0;
+	if (now - w.open_t < OPEN_S) return 0;
 	w.dwell += dt;
 	if (w.dwell < DWELL_S) return 0;
 	h->seen = true;
@@ -965,9 +984,6 @@ void watch_init(void) {
 
 void watch_shutdown(void) {
 	int i;
-	if (w.hist) {
-		notif_hist_open(false);
-	}
 	ovl_destroy(&w.ov);
 	gx_tex_free(w.tex);
 	gx_bmp_free(w.cover);
@@ -1039,7 +1055,7 @@ bool watch_update(double dt) {
 		w.hover = k;
 		w.dirty = true;
 	}
-	laser_stick(&w.lt, k == T_POPUP);
+	laser_stick(&w.lt, k == T_POPUP && scroll_max() > 0);
 	laser_stick_pos(&w.lt, &sx, &sy);
 	scroll_step(now, (float)dt, sx, sy);
 	id = dwell_step(now, (float)dt);
@@ -1424,7 +1440,7 @@ static int scroll_test(void) {
 	run_stick(&now, 0, -1, 2);
 	fail += ck(w.scroll == SAMPLES - HROWS, "clamped at the bottom");
 	run_stick(&now, 0, -1, 0.2);
-	fail += ck(w.scroll == SAMPLES - HROWS && w.vel == 0, "stays at the bottom");
+	fail += ck(w.scroll == SAMPLES - HROWS, "stays at the bottom");
 	run_stick(&now, 0, 1, 2);
 	fail += ck(w.scroll == 0, "clamped at the top");
 	w.scroll = 2.4f;
@@ -1535,15 +1551,10 @@ static int dwell_test(void) {
 	}
 	w.scroll = 2;
 	w.ly = LIST_Y + 4 * ROW_H + 20;
-	w.vel = 4;
-	for (i = 0; i < 40; i++) {
-		fail += ck(!dwell_step(now += 0.011, 0.011f), "no dwell while the list scrolls fast");
-	}
-	w.vel = 2;
 	for (i = 0, id = 0; !id && i < 40; i++) {
 		id = dwell_step(now += 0.011, 0.011f);
 	}
-	fail += ck(id == 46 && i >= 25, "slow scrolling still counts");
+	fail += ck(id == 46 && i >= 25, "a missed row is seen after the dwell");
 	w.rows[6].seen = false;
 	w.open_t = now;
 	for (i = 0, id = 0; !id && i < 60; i++) {
