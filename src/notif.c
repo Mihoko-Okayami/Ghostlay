@@ -1146,6 +1146,7 @@ static int dnd_test(void) {
 static int lost_test(void) {
 	static struct notif n;
 	static struct notif_hist h[2];
+	double s0;
 	int fail = 0;
 	notif_hist_clear();
 	qh = qn = 0;
@@ -1161,9 +1162,28 @@ static int lost_test(void) {
 	notif_update(0);
 	fail += active || notif_hist_read(2, h) != 1 || !h[0].missed || h[0].seen || wcscmp(h[0].body, L"y");
 	notif_hist_clear();
+	fail += !notif_push(&n);
+	notif_update(0);
+	notif_config(false);
+	notif_update(0);
+	fail += active || qn || notif_hist_read(0, NULL);
+	notif_config(true);
+	fail += !notif_push(&n);
+	notif_update(0);
+	ready = true;
+	s0 = start;
+	notif_config(false);
+	notif_update(0);
+	fail += !active || start > s0 - 1;
+	start -= OUT_S + 1;
+	notif_update(0);
+	fail += active || notif_hist_read(0, NULL);
+	ready = false;
+	notif_config(true);
+	notif_hist_clear();
 	qh = qn = 0;
 	if (fail) {
-		glog("notif: unshown card selftest failed (%d)", fail);
+		glog("notif: unshown card / master switch selftest failed (%d)", fail);
 	}
 	return fail;
 }
