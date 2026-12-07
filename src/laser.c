@@ -17,7 +17,8 @@
 #define RAY_COS 0.76604444f
 #define DOWN_AT 0.4f
 #define UP_AT 0.2f
-#define GRIP 0.3f
+#define GRIP_ON 0.30f
+#define GRIP_OFF 0.15f
 #define CUR_MIN 0.0075f
 #define CUR_MIN_M 0.0075f
 #define CUR_GRAB 0.03f
@@ -302,7 +303,7 @@ static void trigger(int i, double now) {
 
 static void grip(int i, double now) {
 	struct hand *h = &hands[i];
-	bool on = h->grip > GRIP;
+	bool on = h->grip > (h->gripped ? GRIP_OFF : GRIP_ON);
 	if (on && !h->gripped && !h->cap && h->hov && h->hov->xf && !held(h->hov->xf)) {
 		own(i, h->hov);
 		if (h->hov->hand == i) {
@@ -512,7 +513,7 @@ bool laser_update(double dt) {
 		vr_analog(a_grab, hands[i].src, &hands[i].grip, &f);
 		if (!armed) {
 			hands[i].down = hands[i].trig > UP_AT;
-			hands[i].gripped = hands[i].grip > GRIP;
+			hands[i].gripped = hands[i].grip > GRIP_OFF;
 		}
 	}
 	armed = true;
@@ -695,6 +696,9 @@ int laser_selftest(void) {
 	t_run(&now, 1, 0);
 	t_run(&now, 2, 1);
 	fail += t_ck(t_count(LE_GRAB) == 1 && t_count(LE_DOWN) == 0 && hands[1].grab && !hands[1].tgrab, "grip grabs and the trigger is ignored");
+	hands[1].grip = 0.2f;
+	t_run(&now, 1, 1);
+	fail += t_ck(t_count(LE_DROP) == 0 && hands[1].grab, "grip above its release threshold keeps the grab");
 	hands[1].grip = 0;
 	t_run(&now, 1, 1);
 	t_run(&now, 1, 0);
