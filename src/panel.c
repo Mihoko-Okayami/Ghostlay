@@ -697,7 +697,7 @@ static void pg_watch(void) {
 	fmt_num(b, 64, g_cfg.watch_angle, 0, L"°");
 	srow(W_ANGLE, y + 2 * RH, RH, S_WP_ANGLE, tr(S_WP_ANGLE_SUB), b, false);
 	y = rsec(y + 3 * RH + 8 + GAP, 4 * RH, S_WP_DISPLAY, W_DISPLAY_RESET, changed_from(W_DISPLAY_RESET));
-	seg(W_CLOCK, ctl(y, RH), L"12 h", L"24 h", g_cfg.clock24);
+	seg(W_CLOCK, ctl(y, RH), tr(S_WP_12H), tr(S_WP_24H), g_cfg.clock24);
 	now_time(&t);
 	fmt_time_ampm(tb, 24, &t, g_cfg.clock24);
 	swprintf(b, 64, tr(S_WP_PREVIEW), tb);
@@ -884,19 +884,19 @@ static void pg_cards(void) {
 	hdr_close();
 	content(true);
 	y = rsec(shared_note(TOP), 4 * R1, S_CP_POSITION, W_POS_RESET, changed_from(W_POS_RESET));
-	fmt_num(b, 32, g_cfg.notif_dist, 2, L"m");
+	fmt_num(b, 32, g_cfg.notif_dist, 2, tr(S_CP_M));
 	srow(W_DIST, y, R1, S_CP_DISTANCE, NULL, b, false);
 	fmt_num(b, 32, g_cfg.notif_angle, 0, L"°");
 	srow(W_HEIGHT, y + R1, R1, S_CP_HEIGHT, NULL, b, false);
-	fmt_num(b, 32, roundf(g_cfg.notif_hoff * 100), 0, L"cm");
+	fmt_num(b, 32, roundf(g_cfg.notif_hoff * 100), 0, tr(S_CP_CM));
 	srow(W_HOFF, y + 2 * R1, R1, S_CP_HOFF, NULL, b, true);
 	fmt_num(b, 32, g_cfg.notif_size, 0, L"%");
 	srow(W_NSIZE, y + 3 * R1, R1, S_CP_SIZE, NULL, b, false);
 	y = rsec(y + 4 * R1 + 8 + GAP, 2 * R1, S_CP_DURATION, W_DUR_RESET, changed_from(W_DUR_RESET));
-	fmt_num(b, 32, g_cfg.dur_min, 0, L"s");
+	fmt_num(b, 32, g_cfg.dur_min, 0, tr(S_CP_S));
 	stepper(W_MIN_DEC, ctl(y, R1), b, CR_DUR_MIN);
 	label(y, R1, S_CP_MIN, NULL, CR - 200);
-	fmt_num(b, 32, g_cfg.dur_max, 0, L"s");
+	fmt_num(b, 32, g_cfg.dur_max, 0, tr(S_CP_S));
 	stepper(W_MAX_DEC, ctl(y + R1, R1), b, CR_DUR_MAX);
 	label(y + R1, R1, S_CP_MAX, NULL, CR - 200);
 }
