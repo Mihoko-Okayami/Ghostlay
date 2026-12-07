@@ -54,7 +54,7 @@ static IUnknown *ses_id;
 enum { EV_CUR, EV_LIST, EV_TL, EV_PLAY, EV_PROPS, EV_COUNT };
 
 static EventRegistrationToken tok[EV_COUNT];
-static bool hooked[EV_COUNT], wdirty, cover_ok;
+static bool hooked[EV_COUNT], wdirty, cover_ok, quiet;
 static int tries;
 static double key_at, retry_at;
 
@@ -100,7 +100,9 @@ static struct dlg d_props = { &dlg_vt, &IID_ITypedEventHandler_GlobalSystemMedia
 
 static bool ok(HRESULT hr, const char *what) {
 	if (SUCCEEDED(hr)) return true;
-	glog("media: %s failed 0x%08lx", what, (unsigned long)hr);
+	if (!quiet) {
+		glog("media: %s failed 0x%08lx", what, (unsigned long)hr);
+	}
 	return false;
 }
 
@@ -120,7 +122,7 @@ static bool await(void *op, const IID *iid, const char *what) {
 	r = ok(o->lpVtbl->put_Completed(o, (void *)&d_done), what) ? WaitForMultipleObjects(2, hs, FALSE, 5000) : WAIT_FAILED;
 	await_id = NULL;
 	if (r == WAIT_OBJECT_0 + 1) return true;
-	if (r == WAIT_TIMEOUT) {
+	if (r == WAIT_TIMEOUT && !quiet) {
 		glog("media: %s timed out", what);
 	}
 	if (ok(o->lpVtbl->QueryInterface(o, &IID_IAsyncInfo, (void **)&ai), what)) {
@@ -489,10 +491,14 @@ static DWORD WINAPI worker(void *arg) {
 	DWORD delay;
 	ev_quit = arg;
 	RoInitialize(RO_INIT_MULTITHREADED);
+	quiet = false;
 	for (delay = 2000;; delay = delay < 30000 ? delay * 2 : 60000) {
 		if (start()) {
+			quiet = false;
 			delay = 2000;
 			if (!loop()) break;
+		} else {
+			quiet = true;
 		}
 		stop();
 		publish();
