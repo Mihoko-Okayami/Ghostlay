@@ -440,6 +440,7 @@ static void handle(struct ctx *c, long long id, long long arrival) {
 static int poll(struct ctx *c) {
 	long long mx = 0, id, at;
 	const unsigned char *a;
+	const char *s;
 	const void *b;
 	int rc, n = 0, i;
 	rc = sq.f.step(c->st_max);
@@ -470,6 +471,8 @@ static int poll(struct ctx *c) {
 			memcpy(c->pay, b, c->plen < PAYLOAD ? c->plen : PAYLOAD);
 		}
 		a = sq.f.column_text(c->st_rows, 3);
+		s = a ? strrchr((const char *)a, '\\') : NULL;
+		a = s ? (const unsigned char *)s + 1 : a;
 		for (i = 0; a && a[i] && i < (int)sizeof(c->aumid) - 1; i++) {
 			c->aumid[i] = a[i] >= ' ' && a[i] < 127 ? (char)a[i] : '?';
 		}
