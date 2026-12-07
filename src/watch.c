@@ -557,7 +557,7 @@ static float clear_x(void) {
 	return 604 - 24 - gx_measure(gx_font(GF_TEXT, 18, 600), tr(S_W_CLEAR), 0, 0, NULL);
 }
 
-static void hist_head(const struct view *v, int missed) {
+static void hist_head(const struct view *v) {
 	WCHAR s[32];
 	int f = gx_font(GF_TEXT, 18, 600);
 	float cx = clear_x(), mw = 0, tw, x;
@@ -567,13 +567,13 @@ static void hist_head(const struct view *v, int missed) {
 	}
 	gx_icon(IC_TRASH, cx, LOW_Y + 15, 18, 2, c);
 	gx_text(f, tr(S_W_CLEAR), cx + 24, LOW_Y + 12, 0, 24, c, 0);
-	if (missed > 0) {
-		swprintf(s, ARRAYSIZE(s), tr_n(S_W_MISSED_ONE, missed), missed);
+	if (v->missed > 0) {
+		swprintf(s, ARRAYSIZE(s), tr_n(S_W_MISSED_ONE, v->missed), v->missed);
 		mw = 18 + gx_measure(f, L"\u00b7", 0, 0, NULL) + 22 + gx_measure(f, s, 0, 0, NULL);
 	}
 	tw = fminf(gx_measure(f, tr(S_W_RECENT), 0, 0, NULL), cx - 24 - 36 - mw);
 	gx_text(f, tr(S_W_RECENT), 36, LOW_Y + 12, tw + 1, 24, col_rgb(C_DIM), GT_ELLIPSIS);
-	if (missed <= 0) return;
+	if (v->missed <= 0) return;
 	x = 36 + tw;
 	x += 12 + gx_text(f, L"\u00b7", x + 6, LOW_Y + 12, 0, 24, col_rgb(0x6F7580), 0);
 	gx_icon(IC_MOON_FILL, x, LOW_Y + 16, 16, 1.2f, col_accent());
@@ -593,7 +593,7 @@ static void hist_card(const struct view *v) {
 		return;
 	}
 	card_bg(LOW_Y, hist_h(n));
-	hist_head(v, v->missed);
+	hist_head(v);
 	gx_clip_push(14, LIST_Y - 1, 612, ROW_H * HROWS + 2);
 	for (i = first; i < n && i <= first + HROWS; i++) {
 		y = LIST_Y + ROW_H * (i - v->scroll);
