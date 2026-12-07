@@ -470,10 +470,10 @@ static void meta(int f, const WCHAR *m, float x1, float avail, float y) {
 
 static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool line, bool hover) {
 	WCHAR t[24], m[160], c[32];
-	bool bat = notif_bat(h->icon), crit = crit_row(h);
-	const WCHAR *title = bat ? notif_bat_title(h->icon) : h->title;
+	bool bat = notif_bat(h->icon), crit = crit_row(h), swap = notif_swapped(h->title, h->source, h->body);
+	const WCHAR *title = bat ? notif_bat_title(h->icon) : swap ? h->source : h->title, *body = swap ? h->title : h->body;
 	int ft = gx_font(GF_DISPLAY, 22, 600), fb = gx_font(GF_TEXT, 20, 500);
-	float ty = bat || h->body[0] ? y + 1 : y + 15, tw;
+	float ty = bat || body[0] ? y + 1 : y + 15, tw;
 	if (crit) {
 		gx_fill_rrect(24, y - 1, 592, 60, 16, col_rgba(C_CRIT, 0.09f));
 		gx_stroke_rrect(24, y - 1, 592, 60, 16, 2, col_rgba(C_CRIT, 0.32f));
@@ -497,7 +497,7 @@ static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool
 		wcscat(t, L" ");
 		wcscat(t, fmt_ampm(&h->at));
 	}
-	put(m, 160, h->source);
+	put(m, ARRAYSIZE(m), swap ? L"" : h->source);
 	if (h->count > 1) {
 		swprintf(c, 32, tr(S_N_MESSAGES), h->count);
 		swprintf(m + wcslen(m), 160 - wcslen(m), m[0] ? L" · %ls" : L"%ls", c);
@@ -508,8 +508,8 @@ static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool
 	meta(fb, m, 604, 508 - tw - 12, ty);
 	if (bat) {
 		notif_bat_line(h->bat_dev, h->bat_role, h->bat_pct, notif_bat_rgb(h->icon, h->kind), 20, 96, y + 29, 508, 26, 0, true);
-	} else if (h->body[0]) {
-		gx_text(fb, h->body, 96, y + 29, 508, 26, col_rgb(C_ICON), GT_ELLIPSIS | GT_LINES(1));
+	} else if (body[0]) {
+		gx_text(fb, body, 96, y + 29, 508, 26, col_rgb(C_ICON), GT_ELLIPSIS | GT_LINES(1));
 	}
 }
 

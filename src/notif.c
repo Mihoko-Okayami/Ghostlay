@@ -464,12 +464,12 @@ uint32_t notif_bat_rgb(int icon, int kind) {
 	return icon == NI_CHARGE_ON ? C_CHARGE : icon == NI_CHARGE_OFF ? C_SOFT : kind == NK_CRITICAL ? C_CRIT_T : C_WARN_T;
 }
 
-static const WCHAR *suffix(const struct notif *n, WCHAR *b) {
+static const WCHAR *suffix(const struct notif *n, bool dot, WCHAR *b, int cap) {
 	WCHAR c[32];
 	b[0] = 0;
 	if (n->count > 1) {
 		swprintf(c, ARRAYSIZE(c), tr(S_N_MESSAGES), n->count);
-		swprintf(b, 40, L" \u00b7 %ls", c);
+		swprintf(b, cap, dot ? L" \u00b7 %ls" : L"%ls", c);
 	}
 	return b;
 }
@@ -495,7 +495,21 @@ static uint32_t initial(const WCHAR *title, WCHAR *letter) {
 	return col_hsv((float)(h % 360), 0.5f, 0.56f);
 }
 
+struct texts {
+	const WCHAR *title, *source, *body;
+};
+
+bool notif_swapped(const WCHAR *title, const WCHAR *source, const WCHAR *body) {
+	return title[0] && source[0] && !body[0];
+}
+
+static struct texts texts_of(const struct notif *n) {
+	if (notif_swapped(n->title, n->source, n->body)) return (struct texts){ n->source, L"", n->title };
+	return (struct texts){ n->title, n->source, n->body };
+}
+
 static void layout(const struct notif *n) {
+	struct texts x = texts_of(n);
 	WCHAR sfx[40];
 	float a, t, s, b;
 	int ft, fb;
@@ -508,16 +522,16 @@ static void layout(const struct notif *n) {
 	}
 	ft = gx_font(GF_DISPLAY, 22, 600);
 	fb = gx_font(GF_TEXT, 20, 500);
-	t = gx_measure(ft, n->title, 0, 0, NULL);
-	s = n->source[0] ? gx_measure(fb, n->source, 0, 0, NULL) + gx_measure(fb, suffix(n, sfx), 0, 0, NULL) + 12 : 0;
-	b = gx_measure(fb, n->body, 0, 0, NULL);
+	t = gx_measure(ft, x.title, 0, 0, NULL);
+	s = x.source[0] || n->count > 1 ? (x.source[0] ? gx_measure(fb, x.source, 0, 0, NULL) : 0) + gx_measure(fb, suffix(n, x.source[0], sfx, (int)ARRAYSIZE(sfx)), 0, 0, NULL) + 12 : 0;
+	b = gx_measure(fb, x.body, 0, 0, NULL);
 	cw = ceilf(fminf(fmaxf(fmaxf(t + s, b) + 108, 560), 800));
 	lines = 0;
-	if (n->body[0]) {
-		gx_measure(fb, n->body, cw - 108, GT_WRAP | GT_LINES(3), &lines);
+	if (x.body[0]) {
+		gx_measure(fb, x.body, cw - 108, GT_WRAP | GT_LINES(3), &lines);
 		lines = clampi(lines, 1, 3);
 	}
-	ch = 24 + fmaxf(60, (n->title[0] || n->source[0] ? 28 : 0) + 26.0f * lines);
+	ch = 24 + fmaxf(60, (x.title[0] || x.source[0] ? 28 : 0) + 26.0f * lines);
 }
 
 static void ring(float cx, float cy, float r, float sw, float f, struct gx_color c) {
@@ -578,8 +592,9 @@ void notif_medallion(int icon, int kind, const WCHAR *title, struct gx_bmp *b, f
 }
 
 static void draw_card(const struct notif *n, struct gx_bmp *b, float x, float y, float f) {
+	struct texts t = texts_of(n);
 	float ay = y + (ch - 60) / 2, cx = x + 42, cy = ay + 30, tx = x + 86, tw = cw - 108, ty, sw, xw;
-	bool row = n->title[0] || n->source[0];
+	bool row = t.title[0] || t.source[0];
 	WCHAR sfx[40];
 	int fb, ft;
 	gx_stroke_circle(cx, cy, 28, 4, col_rgb(C_RING));
@@ -589,19 +604,19 @@ static void draw_card(const struct notif *n, struct gx_bmp *b, float x, float y,
 	fb = gx_font(GF_TEXT, 20, 500);
 	ft = gx_font(GF_DISPLAY, 22, 600);
 	if (row) {
-		xw = gx_measure(fb, suffix(n, sfx), 0, 0, NULL);
-		sw = n->source[0] ? fminf(gx_measure(fb, n->source, 0, 0, NULL) + xw, fmaxf(tw * 0.4f, tw - gx_measure(ft, n->title, 0, 0, NULL) - 12)) : 0;
+		xw = gx_measure(fb, suffix(n, t.source[0], sfx, (int)ARRAYSIZE(sfx)), 0, 0, NULL);
+		sw = t.source[0] || xw > 0 ? fminf((t.source[0] ? gx_measure(fb, t.source, 0, 0, NULL) : 0) + xw, fmaxf(tw * 0.4f, tw - gx_measure(ft, t.title, 0, 0, NULL) - 12)) : 0;
 		if (sw > xw) {
-			gx_text(fb, n->source, tx + tw - sw - 1, ty, sw - xw + 1, 28, col_rgb(C_DIM), GT_RIGHT | GT_ELLIPSIS | GT_LINES(1));
+			gx_text(fb, t.source, tx + tw - sw - 1, ty, sw - xw + 1, 28, col_rgb(C_DIM), GT_RIGHT | GT_ELLIPSIS | GT_LINES(1));
 		}
 		if (sw > 0 && xw > 0) {
 			gx_text(fb, sfx, tx + tw - xw, ty, 0, 28, col_rgb(C_DIM), 0);
 		}
-		gx_text(ft, n->title, tx, ty, tw - (sw > 0 ? sw + 12 : 0), 28, col_rgb(C_TEXT), GT_ELLIPSIS | GT_LINES(1));
+		gx_text(ft, t.title, tx, ty, tw - (sw > 0 ? sw + 12 : 0), 28, col_rgb(C_TEXT), GT_ELLIPSIS | GT_LINES(1));
 		ty += 28;
 	}
 	if (lines) {
-		gx_text(fb, n->body, tx, ty, tw, 26, col_rgb(C_ICON), GT_WRAP | GT_LINES(3) | GT_ELLIPSIS);
+		gx_text(fb, t.body, tx, ty, tw, 26, col_rgb(C_ICON), GT_WRAP | GT_LINES(3) | GT_ELLIPSIS);
 	}
 }
 

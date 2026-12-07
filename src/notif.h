@@ -45,6 +45,7 @@ void notif_test(void);
 bool notif_update(double dt);
 float notif_bat_line(int dev, int role, int pct, uint32_t rgb, float size, float x, float y, float w, float h, int flags, bool paint);
 bool notif_bat(int icon);
+bool notif_swapped(const WCHAR *title, const WCHAR *source, const WCHAR *body);
 const WCHAR *notif_bat_title(int icon);
 uint32_t notif_bat_rgb(int icon, int kind);
 void notif_medallion(int icon, int kind, const WCHAR *title, struct gx_bmp *b, float cx, float cy, float r);
