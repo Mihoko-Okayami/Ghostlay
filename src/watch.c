@@ -680,13 +680,13 @@ static bool draw(struct gx_tex *t, const struct view *v) {
 	return gx_end();
 }
 
-static void marquee(float tw, double t, float *shift, float *op) {
+static bool marquee(float tw, double t, float *shift, float *op) {
 	float over = tw - TITLE_W, travel = over + 24, run = travel / 40;
 	*shift = 0;
 	*op = 1;
-	if (over <= 0) return;
+	if (over <= 0) return false;
 	t = fmod(t, 3.5 + run);
-	if (t < 1.5) return;
+	if (t < 1.5) return false;
 	if (t < 1.5 + run) {
 		*shift = -(float)(t - 1.5) * 40;
 	} else if (t < 3 + run) {
@@ -699,6 +699,7 @@ static void marquee(float tw, double t, float *shift, float *op) {
 	}
 	*shift = roundf(*shift);
 	*op = roundf(*op * 20) / 20;
+	return t < 1.5 + run || t >= 3 + run;
 }
 
 static void sync_media(double now) {
@@ -731,17 +732,15 @@ static void sync_media(double now) {
 	}
 }
 
-static void refresh(double now) {
+static bool refresh(double now) {
 	SYSTEMTIME st;
 	int up, sec;
 	float sh = 0, op = 1;
-	bool m = w.card && !w.popup && !w.hist;
+	bool m = w.card && !w.popup && !w.hist, anim;
 	GetLocalTime(&st);
 	up = app_uptime(now);
 	sec = m ? (int)media_pos(&w.m, now) : -1;
-	if (m) {
-		marquee(w.title_w, now - w.t_title, &sh, &op);
-	}
+	anim = m && marquee(w.title_w, now - w.t_title, &sh, &op);
 	if (st.wMinute != w.st.wMinute || st.wHour != w.st.wHour || st.wDay != w.st.wDay || up != w.up || sec != w.sec || sh != w.mq_shift || op != w.op || g_bat.version != w.bat_ver) {
 		w.dirty = true;
 	}
@@ -751,6 +750,7 @@ static void refresh(double now) {
 	w.mq_shift = sh;
 	w.op = op;
 	w.bat_ver = g_bat.version;
+	return anim;
 }
 
 static float lower_h(void) {
@@ -1013,7 +1013,7 @@ void watch_shutdown(void) {
 
 bool watch_update(double dt) {
 	double now;
-	bool right, face = false, drew = false;
+	bool right, face = false, drew = false, anim;
 	TrackedDeviceIndex_t dev;
 	const HmdMatrix34_t *pw, *ph;
 	HmdMatrix34_t rel, wm, xf;
@@ -1081,7 +1081,7 @@ bool watch_update(double dt) {
 	if (id && notif_hist_seen(id)) {
 		sync_notif();
 	}
-	refresh(now);
+	anim = refresh(now);
 	fade = w.hist ? clampf((float)((now - w.open_t) / OPEN_S), 0, 1) : 1;
 	if (fade < 1) {
 		w.dirty = true;
@@ -1096,7 +1096,7 @@ bool watch_update(double dt) {
 	}
 	ovl_alpha(&w.ov, a * g_cfg.watch_opacity / 100);
 	ovl_show(&w.ov, true);
-	return a < 1 || drew;
+	return a < 1 || drew || anim;
 }
 
 #ifdef GL_TESTS
