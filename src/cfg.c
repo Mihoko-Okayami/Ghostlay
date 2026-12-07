@@ -123,16 +123,12 @@ bool cfg_set(int r, float v) {
 void cfg_clamp(struct cfg *c) {
 	int n = 0, t[MAX_TIERS], i, v, j, k;
 	struct cfg d;
-	c->lang = clampi(c->lang, 0, LANG_COUNT - 1);
-	c->wrist = clampi(c->wrist, WRIST_LEFT, WRIST_RIGHT);
 	for (i = 0; i < CR_COUNT; i++) {
 		rset(c, i, rget(c, i));
 	}
 	c->dur_max = c->dur_max > c->dur_min ? c->dur_max : c->dur_min;
-	c->accent &= 0xFFFFFF;
 	c->udp_port = clampi(c->udp_port, 1024, 65535);
-	c->bat_devices &= BDEV_HMD | BDEV_CTRL | BDEV_TRK;
-	for (i = 0; i < clampi(c->bat_ntiers, 0, MAX_TIERS); i++) {
+	for (i = 0; i < c->bat_ntiers; i++) {
 		v = clampi(c->bat_tiers[i], 5, 95);
 		j = n;
 		for (k = 0; k < n; k++) {
@@ -169,9 +165,9 @@ static int format(const struct field *f, const struct cfg *c, WCHAR *b, int n) {
 	case T_FLOAT:
 		return swprintf(b, n, L"%.3f", *(const float *)p);
 	case T_COLOR:
-		return swprintf(b, n, L"#%06X", *(const uint32_t *)p & 0xFFFFFF);
+		return swprintf(b, n, L"#%06X", *(const uint32_t *)p);
 	case T_ENUM:
-		return swprintf(b, n, L"%ls", f->names[clampi(*(const int *)p, 0, f->count - 1)]);
+		return swprintf(b, n, L"%ls", f->names[*(const int *)p]);
 	case T_TIERS:
 		for (i = 0; i < c->bat_ntiers && k >= 0; i++) {
 			k += swprintf(b + k, n - k, i ? L",%d" : L"%d", c->bat_tiers[i]);
@@ -307,8 +303,8 @@ static bool cfg_write(const WCHAR *path, const struct cfg *c) {
 		n = 0;
 		for (i = 0; i < NFIELDS; i++) {
 			if (fields[i].sec != s) continue;
-			n += swprintf(b + n, 2000 - n, L"%ls=", fields[i].key);
-			n += format(&fields[i], c, b + n, 2000 - n) + 1;
+			n += swprintf(b + n, (int)ARRAYSIZE(b) - 1 - n, L"%ls=", fields[i].key);
+			n += format(&fields[i], c, b + n, (int)ARRAYSIZE(b) - 1 - n) + 1;
 		}
 		b[n] = 0;
 		ok &= WritePrivateProfileSectionW(sections[s], b, path) != 0;

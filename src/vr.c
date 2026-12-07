@@ -230,7 +230,7 @@ static void *table(const char *ver) {
 	EVRInitError e = EVRInitError_VRInitError_None;
 	void *t;
 	snprintf(name, sizeof(name), "FnTable:%s", ver);
-	t = core->v->valid(core, ver) == EVRInitError_VRInitError_None ? core->v->get(core, name, &e) : NULL;
+	t = core->v->get(core, name, &e);
 	return e == EVRInitError_VRInitError_None ? t : NULL;
 }
 
@@ -436,7 +436,6 @@ bool vr_prop_bool(TrackedDeviceIndex_t d, ETrackedDeviceProperty p) {
 int vr_prop_str(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, char *out, int cap) {
 	ETrackedPropertyError e = ETrackedPropertyError_TrackedProp_Success;
 	uint32_t n;
-	if (cap <= 0) return 0;
 	out[0] = 0;
 	if (!g_sys || d >= VR_MAX_DEV) return 0;
 	n = g_sys->GetStringTrackedDeviceProperty(d, p, out, (uint32_t)cap, &e);
@@ -450,7 +449,6 @@ int vr_prop_str(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, char *out, int
 
 bool vr_setting_str(const char *sec, const char *key, char *out, int cap) {
 	EVRSettingsError e = EVRSettingsError_VRSettingsError_None;
-	if (cap <= 0) return false;
 	out[0] = 0;
 	if (!g_set) return false;
 	g_set->GetString((char *)sec, (char *)key, out, (uint32_t)cap, &e);

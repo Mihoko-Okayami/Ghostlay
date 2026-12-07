@@ -454,10 +454,6 @@ void laser_shutdown(void) {
 }
 
 void laser_add(struct laser_target *t) {
-	int i;
-	for (i = 0; i < ntgt; i++) {
-		if (tgt[i] == t) return;
-	}
 	if (ntgt < MAX_TARGETS) {
 		t->hand = -1;
 		tgt[ntgt++] = t;

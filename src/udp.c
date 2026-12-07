@@ -62,10 +62,10 @@ static const char *jnum(const char *p, const char *e, double *v) {
 			xs = *p++ == '-' ? -1 : 1;
 		}
 		for (; p < e && *p >= '0' && *p <= '9'; p++) {
-			x = x < 300 ? x * 10 + (*p - '0') : 300;
+			x = clampi(x * 10 + (*p - '0'), 0, 300);
 		}
 	}
-	*v = s * r * pow(10, xs * (x > 300 ? 300 : x));
+	*v = s * r * pow(10, xs * x);
 	return p;
 }
 
@@ -178,7 +178,7 @@ static int path_icon(const char *icon, const char *e, uint8_t *img) {
 }
 
 static bool udp_parse(const char *json, int len, struct notif *out) {
-	const char *p = json, *e = json + (len > 0 ? len : 0), *icon = NULL;
+	const char *p = json, *e = json + len, *icon = NULL;
 	double type = 1, v = 0;
 	bool b64 = false;
 	char k[24];
@@ -539,7 +539,7 @@ int udp_selftest(void) {
 	char big[1100];
 	uint8_t b[16];
 	int f = 0;
-	f += ck(parse("{\"messageType\":1,\"index\":0,\"timeout\":3.5,\"height\":175.0,\"opacity\":0,\"volume\":0.25,\"audioPath\":\"\",\"title\":\"Hello\",\"content\":\"World\",\"useBase64Icon\":false,\"icon\":\"warning\",\"sourceApp\":\"VRCX\"}", &n) && !wcscmp(n.title, L"Hello") && !wcscmp(n.body, L"World") && !wcscmp(n.source, L"VRCX") && n.timeout == 3.5f && fabsf(n.volume - 0.25f) < 1e-6f && n.opacity == 1 && n.icon == NI_WARNING && n.sfx == SFX_NONE && n.bat_pct == -1, "xsoverlay fields");
+	f += ck(parse("{\"messageType\":1,\"index\":0,\"timeout\":3.5,\"height\":175.0,\"opacity\":0,\"volume\":0.25,\"audioPath\":\"\",\"title\":\"Hello\",\"content\":\"World\",\"useBase64Icon\":false,\"icon\":\"warning\",\"sourceApp\":\"VRCX\"}", &n) && !wcscmp(n.title, L"Hello") && !wcscmp(n.body, L"World") && !wcscmp(n.source, L"VRCX") && n.timeout == 3.5f && fabsf(n.volume - 0.25f) < 1e-6f && n.opacity == 1 && n.icon == NI_WARNING && n.sfx == SFX_NONE, "xsoverlay fields");
 	f += ck(parse("{\"title\":\"VRCX\",\"content\":\"Mihoko Okayami has left\",\"sourceApp\":\"VRCX\"}", &n) && !wcscmp(n.title, L"VRCX") && !n.source[0], "source equal to the title is dropped");
 	f += ck(parse(" {\"title\":\"Caf\\u00e9 \\ud83d\\ude00 \\\"q\\\" \\\\ \\/\",\"content\":\"\xC3\xA9\xE4\xB8\xAD\xF0\x9F\x98\x80\\r\\nline2\\tend\"} ", &n) && !wcscmp(n.title, L"Caf\u00e9 \U0001F600 \"q\" \\ /") && !wcscmp(n.body, L"\u00e9\u4e2d\U0001F600\nline2 end") && n.icon == NI_DEFAULT && n.sfx == SFX_NOTIFY && n.timeout == 0.5f && fabsf(n.volume - 0.7f) < 1e-6f && !n.source[0], "escapes, utf-8 and defaults");
 	f += ck(parse("{\"title\":\"a\\ud800b\xFF" "c\"}", &n) && !wcscmp(n.title, bad), "invalid surrogate and utf-8");

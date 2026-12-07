@@ -37,7 +37,7 @@ double now_s(void) {
 }
 
 int app_uptime(double now) {
-	return g_app.vr && now > g_app.vr_t0 ? (int)(now - g_app.vr_t0) : 0;
+	return g_app.vr ? (int)(now - g_app.vr_t0) : 0;
 }
 
 void app_wake(void) {
@@ -52,7 +52,6 @@ void app_quit(void) {
 }
 
 void to_utf8(const WCHAR *s, char *out, int cap) {
-	if (cap <= 0) return;
 	if (WideCharToMultiByte(CP_UTF8, 0, s, -1, out, cap, NULL, NULL) <= 0) {
 		out[0] = 0;
 	}
@@ -182,6 +181,9 @@ void app_name(const WCHAR *id, WCHAR *out, int cap) {
 void put(WCHAR *d, int cap, const WCHAR *s) {
 	wcsncpy(d, s, cap - 1);
 	d[cap - 1] = 0;
+	if (cap > 1 && IS_HIGH_SURROGATE(d[cap - 2])) {
+		d[cap - 2] = 0;
+	}
 }
 
 void write_file(const WCHAR *path, const char *s, int n) {
@@ -351,9 +353,6 @@ static int run(void) {
 	MSG m;
 	double now, dt, period;
 	timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-	if (!timer) {
-		timer = CreateWaitableTimerW(NULL, FALSE, NULL);
-	}
 	if (!timer) return 1;
 	hs[0] = timer;
 	hs[1] = g_app.wake;

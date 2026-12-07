@@ -293,7 +293,7 @@ bool notif_hist_seen(uint32_t id) {
 	return changed;
 }
 
-static int notif_missed(void) {
+static int unseen(void) {
 	int n = 0, i;
 	AcquireSRWLockShared(&lk);
 	for (i = 0; i < hn; i++) {
@@ -304,7 +304,7 @@ static int notif_missed(void) {
 }
 
 int notif_badge(WCHAR *b, int cap) {
-	int n = notif_missed();
+	int n = unseen();
 	b[0] = 0;
 	if (n > 0) {
 		swprintf(b, cap, L"%d%ls", n > 9 ? 9 : n, n > 9 ? L"+" : L"");
@@ -478,10 +478,9 @@ void notif_medallion(int icon, int kind, const WCHAR *title, struct gx_bmp *b, f
 		gx_icon(IC_BATTERY, ix, iy, s, 2.2f, col_rgb(fg[i]));
 		gx_line(ix + 6.2f * k, iy + 10.6f * k, ix + 6.2f * k, iy + 13.4f * k, 2.8f * k, col_rgb(fg[i]));
 	} else {
-		i = icon > NI_DEFAULT && icon <= NI_ERROR ? icon : NI_DEFAULT;
 		s = r + 3;
-		gx_fill_circle(cx, cy, r, col_rgb(bg[i]));
-		gx_icon(ic[i], cx - s / 2, cy - s / 2, s, 2, col_rgb(fg[i]));
+		gx_fill_circle(cx, cy, r, col_rgb(bg[icon]));
+		gx_icon(ic[icon], cx - s / 2, cy - s / 2, s, 2, col_rgb(fg[icon]));
 	}
 }
 
@@ -561,7 +560,6 @@ static void begin(double now) {
 	float lo = (float)g_cfg.dur_min, hi = (float)g_cfg.dur_max;
 	start = now;
 	dur = fminf(fmaxf(cur.timeout, lo), hi);
-	cur.opacity = cur.opacity > 0 ? fminf(cur.opacity, 1) : 1;
 	lay_gen = g_cfg_gen - 1;
 	gfx_seen = g_gfx_gen - 1;
 	ready = false;
@@ -687,7 +685,6 @@ void notif_blank(struct notif *n, int origin) {
 	n->sfx = SFX_NOTIFY;
 	n->volume = 1;
 	n->opacity = 1;
-	n->bat_dev = n->bat_pct = -1;
 	n->origin = origin;
 }
 
@@ -861,10 +858,10 @@ static int dnd_test(void) {
 	notif_dnd_set(false);
 	notif_hist_open(false);
 	dc_card(&n, NO_UDP, NI_DEFAULT, L"vrcx", L"joined");
-	fail += !notif_push(&n) || qn != 1 || notif_hist_read(0, NULL) || notif_missed();
+	fail += !notif_push(&n) || qn != 1 || notif_hist_read(0, NULL) || unseen();
 	v = notif_hist_version();
 	notif_dnd_set(true);
-	fail += !notif_dnd() || notif_hist_version() == v || qn || notif_hist_read(1, h) != 1 || !h[0].missed || h[0].seen || !h[0].id || wcscmp(h[0].title, L"vrcx") || notif_missed() != 1;
+	fail += !notif_dnd() || notif_hist_version() == v || qn || notif_hist_read(1, h) != 1 || !h[0].missed || h[0].seen || !h[0].id || wcscmp(h[0].title, L"vrcx") || unseen() != 1;
 	dc_card(&n, NO_DISCORD, NI_INITIAL, L"Mihoko-Okayami", L"a");
 	fail += !notif_push(&n);
 	id = notif_hist_read(1, h) ? h[0].id : 0;
@@ -873,7 +870,7 @@ static int dnd_test(void) {
 	dc_card(&n, NO_DISCORD, NI_IMAGE, L"Mihoko-Okayami", L"b\nc");
 	n.img[3] = 77;
 	fail += !notif_push(&n);
-	fail += qn || notif_hist_read(4, h) != 3 || h[0].id != id || !h[0].missed || h[0].count != 2 || wcscmp(h[0].body, L"b c") || h[0].icon != NI_IMAGE || h[0].img[3] != 19 || wcscmp(h[1].title, L"Okayami") || wcscmp(h[2].title, L"vrcx") || notif_missed() != 3;
+	fail += qn || notif_hist_read(4, h) != 3 || h[0].id != id || !h[0].missed || h[0].count != 2 || wcscmp(h[0].body, L"b c") || h[0].icon != NI_IMAGE || h[0].img[3] != 19 || wcscmp(h[1].title, L"Okayami") || wcscmp(h[2].title, L"vrcx") || unseen() != 3;
 	dc_card(&n, NO_DISCORD, NI_INITIAL, L"Mihoko-Okayami", L"d");
 	put(n.source, ARRAYSIZE(n.source), L"Discord · #general, Test Server");
 	fail += !notif_push(&n) || notif_hist_read(1, h) != 4 || h[0].id == id || h[0].count != 1;
@@ -884,13 +881,13 @@ static int dnd_test(void) {
 	notif_test();
 	fail += qn != 2 || !pop() || cur.kind != NK_CRITICAL || !pop() || cur.origin != NO_TEST || notif_hist_read(0, NULL) != 5;
 	remember(&cur, &st);
-	fail += notif_hist_read(1, h) != 6 || h[0].missed || h[0].origin != NO_TEST || notif_missed() != 5;
+	fail += notif_hist_read(1, h) != 6 || h[0].missed || h[0].origin != NO_TEST || unseen() != 5;
 	v = notif_hist_version();
-	fail += !notif_hist_seen(id) || notif_missed() != 4 || notif_hist_version() == v;
+	fail += !notif_hist_seen(id) || unseen() != 4 || notif_hist_version() == v;
 	v = notif_hist_version();
 	fail += notif_hist_seen(id) || notif_hist_seen(h[0].id) || notif_hist_seen(0) || notif_hist_seen(ids + 7) || notif_hist_version() != v;
 	dc_card(&n, NO_DISCORD, NI_INITIAL, L"Mihoko-Okayami", L"e");
-	fail += !notif_push(&n) || notif_hist_read(1, h) != 7 || h[0].id == id || h[0].count != 1 || notif_missed() != 5;
+	fail += !notif_push(&n) || notif_hist_read(1, h) != 7 || h[0].id == id || h[0].count != 1 || unseen() != 5;
 	id = h[0].id;
 	notif_hist_open(true);
 	fail += !notif_push(&n) || notif_hist_read(1, h) != 8 || h[0].id == id;
@@ -904,10 +901,10 @@ static int dnd_test(void) {
 	fail += !notif_push(&n) || notif_hist_read(1, h) != 11 || h[0].id == id;
 	bat_card(&n, NK_CRITICAL, 12);
 	fail += !notif_push(&n) || qn != 1;
-	c = notif_missed();
+	c = unseen();
 	v = notif_hist_version();
 	notif_dnd_set(false);
-	fail += notif_dnd() || qn != 1 || !pop() || cur.icon != NI_BATTERY || notif_hist_read(0, NULL) != 11 || notif_missed() != c || notif_hist_version() == v;
+	fail += notif_dnd() || qn != 1 || !pop() || cur.icon != NI_BATTERY || notif_hist_read(0, NULL) != 11 || unseen() != c || notif_hist_version() == v;
 	dc_card(&n, NO_UDP, NI_DEFAULT, L"udp", L"");
 	fail += !notif_push(&n) || qn != 1 || notif_hist_read(0, NULL) != 11;
 	notif_test();
@@ -932,7 +929,7 @@ static int dnd_test(void) {
 		fail += !notif_hist_seen(h[i].id);
 	}
 	fail += notif_badge(b, ARRAYSIZE(b)) != 0 || b[0];
-	fail += !notif_push(&n) || notif_hist_read(1, h) != HIST_CAP || notif_missed() != 1;
+	fail += !notif_push(&n) || notif_hist_read(1, h) != HIST_CAP || unseen() != 1;
 	id = h[0].id;
 	bat_card(&n, NK_CRITICAL, 12);
 	fail += !notif_push(&n) || qn != 1;
@@ -942,9 +939,9 @@ static int dnd_test(void) {
 	fail += notif_push(&n) || qn;
 	notif_test();
 	notif_dnd_set(true);
-	fail += qn || notif_dnd() || notif_hist_read(1, h) != HIST_CAP || h[0].id != id || notif_missed() != 1;
+	fail += qn || notif_dnd() || notif_hist_read(1, h) != HIST_CAP || h[0].id != id || unseen() != 1;
 	notif_config(true);
-	fail += notif_dnd() || notif_hist_read(1, h) != HIST_CAP || h[0].id != id || notif_missed() != 1;
+	fail += notif_dnd() || notif_hist_read(1, h) != HIST_CAP || h[0].id != id || unseen() != 1;
 	fail += !notif_push(&n) || qn != 1 || !pop() || notif_hist_read(0, NULL) != HIST_CAP;
 	hist_clear();
 	qh = qn = 0;

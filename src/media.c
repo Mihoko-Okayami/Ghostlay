@@ -21,6 +21,7 @@
 #include "media.h"
 
 #define PLAYING GlobalSystemMediaTransportControlsSessionPlaybackStatus_Playing
+#define COVER_S 8
 
 enum { R_SEL = 1, R_PLAY = 2, R_TL = 4, R_PROPS = 8, R_ALL = R_PLAY | R_TL | R_PROPS };
 
@@ -49,13 +50,14 @@ static IUnknown *volatile await_id;
 static IGlobalSystemMediaTransportControlsSessionManager *mgr;
 static IGlobalSystemMediaTransportControlsSession *ses;
 static IUnknown *ses_id;
-static EventRegistrationToken tok[5];
-static bool hooked[5], wdirty, cover_ok;
+enum { EV_CUR, EV_LIST, EV_TL, EV_PLAY, EV_PROPS, EV_COUNT };
+
+static EventRegistrationToken tok[EV_COUNT];
+static bool hooked[EV_COUNT], wdirty, cover_ok;
 static int tries;
 static double key_at, retry_at;
 
 static HRESULT STDMETHODCALLTYPE dlg_qi(struct dlg *d, REFIID iid, void **out) {
-	if (!out) return E_POINTER;
 	if (IsEqualIID(iid, &IID_IUnknown) || IsEqualIID(iid, &IID_IAgileObject) || (d->iid && IsEqualIID(iid, d->iid))) {
 		*out = d;
 		return S_OK;
@@ -78,8 +80,7 @@ static HRESULT STDMETHODCALLTYPE dlg_invoke(struct dlg *d, IUnknown *sender, voi
 		}
 		return S_OK;
 	}
-	u = NULL;
-	if (sender && SUCCEEDED(sender->lpVtbl->QueryInterface(sender, &IID_IUnknown, (void **)&u)) && u) {
+	if (SUCCEEDED(sender->lpVtbl->QueryInterface(sender, &IID_IUnknown, (void **)&u))) {
 		if (u == await_id) {
 			SetEvent(ev_done);
 		}
@@ -104,11 +105,11 @@ static bool ok(HRESULT hr, const char *what) {
 
 static bool await(void *op, const IID *iid, const char *what) {
 	IAsyncOperation_boolean *o = op;
-	IUnknown *u = NULL;
+	IUnknown *u;
 	HANDLE hs[2];
 	DWORD r;
 	IAsyncInfo *ai;
-	if (!ok(o->lpVtbl->QueryInterface(o, &IID_IUnknown, (void **)&u), what) || !u) return false;
+	if (!ok(o->lpVtbl->QueryInterface(o, &IID_IUnknown, (void **)&u), what)) return false;
 	await_id = u;
 	u->lpVtbl->Release(u);
 	d_done.iid = iid;
@@ -121,8 +122,7 @@ static bool await(void *op, const IID *iid, const char *what) {
 	if (r == WAIT_TIMEOUT) {
 		glog("media: %s timed out", what);
 	}
-	ai = NULL;
-	if (ok(o->lpVtbl->QueryInterface(o, &IID_IAsyncInfo, (void **)&ai), what) && ai) {
+	if (ok(o->lpVtbl->QueryInterface(o, &IID_IAsyncInfo, (void **)&ai), what)) {
 		ok(ai->lpVtbl->Cancel(ai), "cancel");
 		ai->lpVtbl->Release(ai);
 	}
@@ -130,21 +130,9 @@ static bool await(void *op, const IID *iid, const char *what) {
 }
 
 static void text(HSTRING h, WCHAR *out, int cap) {
-	UINT32 n = 0, i;
-	const WCHAR *p = WindowsGetStringRawBuffer(h, &n);
-	if (!p) {
-		p = L"";
-		n = 0;
-	}
-	if (n >= (UINT32)cap) {
-		n = (UINT32)cap - 1;
-		if (n && IS_HIGH_SURROGATE(p[n - 1])) {
-			n--;
-		}
-	}
-	memcpy(out, p, n * sizeof(*out));
-	out[n] = 0;
-	for (i = 0; i < n; i++) {
+	int i;
+	put(out, cap, WindowsGetStringRawBuffer(h, NULL));
+	for (i = 0; out[i]; i++) {
 		if (out[i] < 32 || (out[i] >= 0x7F && out[i] <= 0x9F) || out[i] == 0x2028 || out[i] == 0x2029) {
 			out[i] = L' ';
 		}
@@ -201,7 +189,7 @@ static int status(IGlobalSystemMediaTransportControlsSession *s) {
 static IUnknown *ident(IGlobalSystemMediaTransportControlsSession *s) {
 	IUnknown *u = NULL;
 	if (!s) return NULL;
-	if (!ok(s->lpVtbl->QueryInterface(s, &IID_IUnknown, (void **)&u), "session identity") || !u) return (IUnknown *)s;
+	s->lpVtbl->QueryInterface(s, &IID_IUnknown, (void **)&u);
 	u->lpVtbl->Release(u);
 	return u;
 }
@@ -250,14 +238,14 @@ static bool wire(IGlobalSystemMediaTransportControlsSession *s) {
 		return false;
 	}
 	if (ses) {
-		if (hooked[2]) {
-			ok(ses->lpVtbl->remove_TimelinePropertiesChanged(ses, tok[2]), "remove TimelinePropertiesChanged");
+		if (hooked[EV_TL]) {
+			ok(ses->lpVtbl->remove_TimelinePropertiesChanged(ses, tok[EV_TL]), "remove TimelinePropertiesChanged");
 		}
-		if (hooked[3]) {
-			ok(ses->lpVtbl->remove_PlaybackInfoChanged(ses, tok[3]), "remove PlaybackInfoChanged");
+		if (hooked[EV_PLAY]) {
+			ok(ses->lpVtbl->remove_PlaybackInfoChanged(ses, tok[EV_PLAY]), "remove PlaybackInfoChanged");
 		}
-		if (hooked[4]) {
-			ok(ses->lpVtbl->remove_MediaPropertiesChanged(ses, tok[4]), "remove MediaPropertiesChanged");
+		if (hooked[EV_PROPS]) {
+			ok(ses->lpVtbl->remove_MediaPropertiesChanged(ses, tok[EV_PROPS]), "remove MediaPropertiesChanged");
 		}
 		ses->lpVtbl->Release(ses);
 	}
@@ -268,9 +256,9 @@ static bool wire(IGlobalSystemMediaTransportControlsSession *s) {
 	cover_ok = false;
 	tries = 0;
 	retry_at = 0;
-	hooked[2] = s && ok(s->lpVtbl->add_TimelinePropertiesChanged(s, (void *)&d_tl, &tok[2]), "TimelinePropertiesChanged");
-	hooked[3] = s && ok(s->lpVtbl->add_PlaybackInfoChanged(s, (void *)&d_play, &tok[3]), "PlaybackInfoChanged");
-	hooked[4] = s && ok(s->lpVtbl->add_MediaPropertiesChanged(s, (void *)&d_props, &tok[4]), "MediaPropertiesChanged");
+	hooked[EV_TL] = s && ok(s->lpVtbl->add_TimelinePropertiesChanged(s, (void *)&d_tl, &tok[EV_TL]), "TimelinePropertiesChanged");
+	hooked[EV_PLAY] = s && ok(s->lpVtbl->add_PlaybackInfoChanged(s, (void *)&d_play, &tok[EV_PLAY]), "PlaybackInfoChanged");
+	hooked[EV_PROPS] = s && ok(s->lpVtbl->add_MediaPropertiesChanged(s, (void *)&d_props, &tok[EV_PROPS]), "MediaPropertiesChanged");
 	if (!s) {
 		glog("media: no session");
 		return true;
@@ -328,7 +316,7 @@ static bool read_props(double t) {
 	}
 	if (!th) {
 		set_cover(false, true);
-	} else if (fresh || t - key_at < 8 || (!cover_ok && tries < 3)) {
+	} else if (fresh || t - key_at < COVER_S || (!cover_ok && tries < 3)) {
 		tries++;
 		cover_ok = load_cover(th);
 		set_cover(cover_ok, fresh);
@@ -337,7 +325,7 @@ static bool read_props(double t) {
 		th->lpVtbl->Release(th);
 	}
 	mp->lpVtbl->Release(mp);
-	retry_at = !w.has_cover && t - key_at < 7 ? t + 1 : 0;
+	retry_at = !w.has_cover && t - key_at < COVER_S - 1 ? t + 1 : 0;
 	return fresh;
 }
 
@@ -354,7 +342,7 @@ static void read_tl(bool fresh) {
 	if (!r) return;
 	GetSystemTimePreciseAsFileTime(&ft);
 	t = now_s();
-	age = (double)((INT64)((uint64_t)ft.dwHighDateTime << 32 | ft.dwLowDateTime) - lu.UniversalTime) / 1e7;
+	age = ((double)((uint64_t)ft.dwHighDateTime << 32 | ft.dwLowDateTime) - (double)lu.UniversalTime) / 1e7;
 	at = lu.UniversalTime > 0 && age > 0 && age < 43200 ? t - age : t;
 	dur = ((double)b.Duration - (double)a.Duration) / 1e7;
 	pos = ((double)p.Duration - (double)a.Duration) / 1e7;
@@ -427,21 +415,21 @@ static bool start(void) {
 	r = await(op, &IID_IAsyncOperationCompletedHandler_GlobalSystemMediaTransportControlsSessionManager, "RequestAsync") && ok(op->lpVtbl->GetResults(op, &mgr), "session manager") && mgr;
 	op->lpVtbl->Release(op);
 	if (!r) return false;
-	hooked[0] = ok(mgr->lpVtbl->add_CurrentSessionChanged(mgr, (void *)&d_cur, &tok[0]), "CurrentSessionChanged");
-	hooked[1] = ok(mgr->lpVtbl->add_SessionsChanged(mgr, (void *)&d_list, &tok[1]), "SessionsChanged");
+	hooked[EV_CUR] = ok(mgr->lpVtbl->add_CurrentSessionChanged(mgr, (void *)&d_cur, &tok[EV_CUR]), "CurrentSessionChanged");
+	hooked[EV_LIST] = ok(mgr->lpVtbl->add_SessionsChanged(mgr, (void *)&d_list, &tok[EV_LIST]), "SessionsChanged");
 	return true;
 }
 
 static void stop(void) {
 	wire(NULL);
 	if (!mgr) return;
-	if (hooked[0]) {
-		ok(mgr->lpVtbl->remove_CurrentSessionChanged(mgr, tok[0]), "remove CurrentSessionChanged");
+	if (hooked[EV_CUR]) {
+		ok(mgr->lpVtbl->remove_CurrentSessionChanged(mgr, tok[EV_CUR]), "remove CurrentSessionChanged");
 	}
-	if (hooked[1]) {
-		ok(mgr->lpVtbl->remove_SessionsChanged(mgr, tok[1]), "remove SessionsChanged");
+	if (hooked[EV_LIST]) {
+		ok(mgr->lpVtbl->remove_SessionsChanged(mgr, tok[EV_LIST]), "remove SessionsChanged");
 	}
-	hooked[0] = hooked[1] = false;
+	hooked[EV_CUR] = hooked[EV_LIST] = false;
 	mgr->lpVtbl->Release(mgr);
 	mgr = NULL;
 }
@@ -499,10 +487,7 @@ static bool loop(void) {
 static DWORD WINAPI worker(void *arg) {
 	DWORD delay;
 	ev_quit = arg;
-	if (!ok(RoInitialize(RO_INIT_MULTITHREADED), "RoInitialize")) {
-		InterlockedDecrement(&live);
-		return 1;
-	}
+	RoInitialize(RO_INIT_MULTITHREADED);
 	for (delay = 2000;; delay = delay < 30000 ? delay * 2 : 60000) {
 		if (start()) {
 			delay = 2000;
@@ -601,7 +586,7 @@ void media_unlock(void) {
 
 void media_cmd(int cmd) {
 	reap();
-	if (cmd < MEDIA_PREV || cmd > MEDIA_NEXT || !wk.th) return;
+	if (!wk.th) return;
 	InterlockedOr(&cmds, 1 << cmd);
 	SetEvent(ev_wake);
 }

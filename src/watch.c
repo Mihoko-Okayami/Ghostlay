@@ -389,7 +389,7 @@ static void tray(const struct view *v) {
 	fmt_hms(up, 24, v->up);
 	gx_icon(IC_STOPWATCH, 36, BTN_Y - 10, 20, 2.3f, col_rgb(C_DIM));
 	gx_text(f, up, 64, BTN_Y - 12, 0, 24, col_rgb(C_SOFT), GT_TNUM);
-	if (v->hover >= T_DND && v->hover <= T_GEAR && shown_btn(v->hover)) {
+	if (v->hover >= T_DND && v->hover <= T_GEAR) {
 		s = tr(btn_name[v->hover - T_DND]);
 	} else if (v->dnd && g_cfg.notif_on) {
 		s = tr(S_W_DND);
@@ -403,7 +403,7 @@ static void tray(const struct view *v) {
 		tray_button(v, T_HIST, IC_HISTORY);
 	}
 	tray_button(v, T_GEAR, IC_GEAR);
-	if (g_cfg.notif_on && v->missed > 0 && v->badge && v->badge[0]) {
+	if (g_cfg.notif_on && v->missed > 0) {
 		badge(v->badge);
 	}
 }
@@ -1577,7 +1577,7 @@ static int anchor_test(void) {
 	memset(&w, 0, sizeof(w));
 	w.snap_t = -1;
 	g_cfg.notif_on = true;
-	n = (struct notif){ .kind = NK_NORMAL, .icon = NI_DEFAULT, .origin = NO_UDP, .count = 1, .bat_dev = -1, .bat_pct = -1 };
+	n = (struct notif){ .kind = NK_NORMAL, .icon = NI_DEFAULT, .origin = NO_UDP, .count = 1 };
 	notif_dnd_set(true);
 	for (i = 0; i < 10; i++) {
 		swprintf(n.title, ARRAYSIZE(n.title), L"a%d", i);

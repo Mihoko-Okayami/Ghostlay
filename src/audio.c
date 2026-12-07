@@ -44,7 +44,6 @@ void audio_init(void) {
 	size_t total = 44;
 	int16_t *p;
 	int i;
-	if (wav) return;
 	for (i = 0; i < SFX_COUNT; i++) {
 		mx = lens[i] > mx ? lens[i] : mx;
 		total += (size_t)lens[i] * 2;
@@ -66,12 +65,10 @@ void audio_shutdown(void) {
 }
 
 void audio_play(int sfx, float volume) {
-	float g;
 	int n, i;
 	uint32_t data, hdr[11] = { 0x46464952, 0, 0x45564157, 0x20746D66, 16, 0x10001, SR, SR * 2, 0x100002, 0x61746164, 0 };
 	int16_t *o;
-	if (!wav || sfx < 0 || sfx >= SFX_COUNT || !(volume > 0)) return;
-	g = fminf(volume, 1);
+	if (!wav || !(volume > 0)) return;
 	n = lens[sfx];
 	data = (uint32_t)n * 2;
 	hdr[1] = 36 + data;
@@ -80,7 +77,7 @@ void audio_play(int sfx, float volume) {
 	PlaySoundW(NULL, NULL, 0);
 	memcpy(wav, hdr, sizeof(hdr));
 	for (i = 0; i < n; i++) {
-		o[i] = (int16_t)lrintf(pcm[sfx][i] * g);
+		o[i] = (int16_t)lrintf(pcm[sfx][i] * volume);
 	}
 	PlaySoundW((LPCWSTR)wav, NULL, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
 }
