@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 #include <windows.h>
@@ -30,22 +31,24 @@ static struct VR_IVRSettings_FnTable *g_set;
 static HMODULE client;
 static struct vr_core *core;
 static HANDLE server;
-static bool inited;
 static int autolaunch = -1;
 static float frame_s = 1.0f / 90, photons_s = 0.011f;
 static EVRInitError last_err = EVRInitError_VRInitError_None;
 
-static void ck(int e, const char *what) {
-	static struct { const char *what; int e; } seen[32];
-	static int n;
+static struct { const char *what; int e; } ck_seen[32];
+static int ck_n;
+
+static bool ck(int e, const char *what) {
 	int i;
-	if (!e || n == 32) return;
-	for (i = 0; i < n; i++) {
-		if (seen[i].what == what && seen[i].e == e) return;
+	if (!e) return true;
+	if (ck_n == 32) return false;
+	for (i = 0; i < ck_n; i++) {
+		if (ck_seen[i].what == what && ck_seen[i].e == e) return false;
 	}
-	seen[n].what = what;
-	seen[n++].e = e;
+	ck_seen[ck_n].what = what;
+	ck_seen[ck_n++].e = e;
 	glog("%s: %d", what, e);
+	return false;
 }
 
 struct v3 v3(float x, float y, float z) {
@@ -175,27 +178,32 @@ struct quat q_slerp(struct quat a, struct quat b, float t) {
 
 static bool runtime(WCHAR *out, int cap) {
 	WCHAR p[MAX_PATH];
-	char buf[8192];
+	LARGE_INTEGER sz = { 0 };
+	char *buf;
 	const char *s, *e;
 	HANDLE f;
 	DWORD n = 0;
+	bool ok;
 	int k;
 	k = GetEnvironmentVariableW(L"LOCALAPPDATA", p, MAX_PATH);
 	if (k <= 0 || k >= MAX_PATH - 32) return false;
 	wcscpy(p + k, L"\\openvr\\openvrpaths.vrpath");
 	f = CreateFileW(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
 	if (f == INVALID_HANDLE_VALUE) return false;
-	if (!ReadFile(f, buf, sizeof(buf) - 1, &n, NULL)) {
+	buf = GetFileSizeEx(f, &sz) && sz.QuadPart > 0 && sz.QuadPart <= 1 << 20 ? malloc((size_t)sz.QuadPart + 1) : NULL;
+	if (buf && !ReadFile(f, buf, (DWORD)sz.QuadPart, &n, NULL)) {
 		n = 0;
 	}
 	CloseHandle(f);
+	if (!buf) return false;
 	buf[n] = 0;
 	e = buf + n;
 	s = strstr(buf, "\"runtime\"");
 	s = s ? strchr(s + 9, '[') : NULL;
-	if (!s) return false;
-	for (s++; s < e && (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n'); s++) continue;
-	return json_str(s, e, out, NULL, cap) && out[0];
+	for (s = s ? s + 1 : e; s < e && (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n'); s++) continue;
+	ok = json_str(s, e, out, NULL, cap) && out[0];
+	free(buf);
+	return ok;
 }
 
 static EVRInitError core_init(EVRApplicationType type) {
@@ -270,6 +278,17 @@ static HANDLE find_server(bool *seen) {
 	return h;
 }
 
+static bool alive(HANDLE s) {
+	HANDLE h;
+	bool seen;
+	if (s) return WaitForSingleObject(s, 0) == WAIT_TIMEOUT;
+	h = find_server(&seen);
+	if (h) {
+		CloseHandle(h);
+	}
+	return seen;
+}
+
 static bool worn_level(void) {
 	EDeviceActivityLevel l = g_sys->GetTrackedDeviceActivityLevel(0);
 	return l == EDeviceActivityLevel_k_EDeviceActivityLevel_UserInteraction || l == EDeviceActivityLevel_k_EDeviceActivityLevel_UserInteraction_Timeout || l == EDeviceActivityLevel_k_EDeviceActivityLevel_Unknown;
@@ -283,7 +302,7 @@ static void vr_devices(void) {
 	g_dev.right = g_sys->GetTrackedDeviceIndexForControllerRole(ETrackedControllerRole_TrackedControllerRole_RightHand);
 	g_dev.ntrk = 0;
 	for (i = 1; i < VR_MAX_DEV && g_dev.ntrk < MAX_TRACKERS; i++) {
-		if (g_sys->GetTrackedDeviceClass(i) == ETrackedDeviceClass_TrackedDeviceClass_GenericTracker && g_sys->IsTrackedDeviceConnected(i)) {
+		if (i != g_dev.left && i != g_dev.right && g_sys->GetTrackedDeviceClass(i) == ETrackedDeviceClass_TrackedDeviceClass_GenericTracker && g_sys->IsTrackedDeviceConnected(i)) {
 			g_dev.trk[g_dev.ntrk++] = i;
 		}
 	}
@@ -295,11 +314,12 @@ bool vr_connect(void) {
 	float hz;
 	bool seen;
 	HANDLE s;
+	ck_n = 0;
 	s = find_server(&seen);
 	e = seen ? core_init(EVRApplicationType_VRApplication_Background) : EVRInitError_VRInitError_Init_NoServerForBackgroundApp;
 	if (e == EVRInitError_VRInitError_None) {
 		core_shutdown();
-		e = core_init(EVRApplicationType_VRApplication_Overlay);
+		e = alive(s) ? core_init(EVRApplicationType_VRApplication_Overlay) : EVRInitError_VRInitError_Init_NoServerForBackgroundApp;
 	}
 	if (e != EVRInitError_VRInitError_None) {
 		if (s) {
@@ -311,21 +331,23 @@ bool vr_connect(void) {
 		last_err = e;
 		return false;
 	}
-	inited = true;
 	server = s;
-	last_err = EVRInitError_VRInitError_None;
 	g_sys = table(IVRSystem_Version);
 	g_ovr = table(IVROverlay_Version);
 	g_apps = table(IVRApplications_Version);
 	g_inp = table(IVRInput_Version);
 	g_set = table(IVRSettings_Version);
-	if (!g_inp) {
-		glog("VR interface unavailable: %s", IVRInput_Version);
-	}
 	if (!g_sys || !g_ovr || !g_apps) {
-		glog("VR interfaces unavailable: %s %s %s", IVRSystem_Version, IVROverlay_Version, IVRApplications_Version);
+		if (last_err != EVRInitError_VRInitError_Init_InterfaceNotFound) {
+			glog("VR interfaces unavailable: %s %s %s", IVRSystem_Version, IVROverlay_Version, IVRApplications_Version);
+		}
+		last_err = EVRInitError_VRInitError_Init_InterfaceNotFound;
 		vr_disconnect();
 		return false;
+	}
+	last_err = EVRInitError_VRInitError_None;
+	if (!g_inp) {
+		glog("VR interface unavailable: %s", IVRInput_Version);
 	}
 	hz = vr_prop_float(0, ETrackedDeviceProperty_Prop_DisplayFrequency_Float, 90);
 	frame_s = 1.0f / (hz > 20 ? hz : 90);
@@ -342,10 +364,9 @@ bool vr_connect(void) {
 }
 
 void vr_disconnect(void) {
-	if (inited) {
+	if (core) {
 		core_shutdown();
 	}
-	inited = false;
 	if (server) {
 		CloseHandle(server);
 	}
@@ -468,17 +489,20 @@ void vr_haptic(TrackedDeviceIndex_t d, float seconds) {
 void vr_autolaunch(bool on) {
 	WCHAR wp[MAX_PATH];
 	char path[MAX_PATH * 3];
+	bool ok;
 	if (!g_apps || autolaunch == (int)on) return;
 	autolaunch = on;
 	swprintf(wp, MAX_PATH, L"%ls\\ghostlay.vrmanifest", g_app.data);
 	to_utf8(wp, path, sizeof(path));
 	if (on) {
 		manifest(wp);
-		ck(g_apps->AddApplicationManifest(path, false), "AddApplicationManifest");
-		if (!g_apps->GetApplicationAutoLaunch(GL_APP_KEY)) {
-			ck(g_apps->SetApplicationAutoLaunch(GL_APP_KEY, true), "SetApplicationAutoLaunch");
+		ok = ck(g_apps->AddApplicationManifest(path, false), "AddApplicationManifest");
+		if (ok && !g_apps->GetApplicationAutoLaunch(GL_APP_KEY)) {
+			ok = ck(g_apps->SetApplicationAutoLaunch(GL_APP_KEY, true), "SetApplicationAutoLaunch");
 		}
-		glog("registered in SteamVR with autolaunch");
+		if (ok) {
+			glog("registered in SteamVR with autolaunch");
+		}
 	} else if (g_apps->IsApplicationInstalled(GL_APP_KEY)) {
 		ck(g_apps->SetApplicationAutoLaunch(GL_APP_KEY, false), "SetApplicationAutoLaunch");
 		ck(g_apps->RemoveApplicationManifest(path), "RemoveApplicationManifest");

@@ -23,6 +23,8 @@
 #include "watch.h"
 #include "winnotif.h"
 
+#define PROBE_S 5
+
 struct app g_app;
 static LARGE_INTEGER qpf;
 static HANDLE log_file = INVALID_HANDLE_VALUE, log_con;
@@ -247,8 +249,10 @@ void glog(const char *fmt, ...) {
 }
 
 static void log_open(const WCHAR *dir, const WCHAR *name, bool console) {
-	WCHAR p[MAX_PATH];
-	swprintf(p, MAX_PATH, L"%ls\\%ls", dir, name);
+	WCHAR p[MAX_PATH], o[MAX_PATH];
+	swprintf(p, MAX_PATH, L"%ls\\%ls.log", dir, name);
+	swprintf(o, MAX_PATH, L"%ls\\%ls.old.log", dir, name);
+	MoveFileExW(p, o, MOVEFILE_REPLACE_EXISTING);
 	log_file = CreateFileW(p, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (!console) return;
 	log_con = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -330,7 +334,7 @@ static double frame(double now, double dt) {
 		glog("SteamVR is gone without quitting, reconnecting");
 		cfg_flush();
 		stop_vr();
-		return 5;
+		return PROBE_S;
 	}
 	vr_events();
 	if (g_app.quit) return 0;
@@ -348,10 +352,9 @@ static double frame(double now, double dt) {
 
 static int run(void) {
 	HANDLE timer, hs[2];
-	double last, retry = 0;
+	double last, retry = 0, now, dt, period;
 	DWORD r;
 	MSG m;
-	double now, dt, period;
 	timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
 	if (!timer) return 1;
 	hs[0] = timer;
@@ -372,7 +375,7 @@ static int run(void) {
 		last = now;
 		dt = dt > 0.25 ? 0.25 : dt;
 		if (!g_app.vr && now >= retry && !start_vr()) {
-			retry = now + 5;
+			retry = now + PROBE_S;
 		}
 		if (!g_app.vr) {
 			arm(timer, retry - now);
@@ -447,12 +450,13 @@ static int render(const WCHAR *dir) {
 #endif
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
-	int argc, rc = 0, toasts = 0, i;
+	int argc = 0, rc = 0, toasts = 0, i;
 	LPWSTR *argv;
 	const WCHAR *render_dir = NULL;
 	bool test = false;
 	HANDLE mx = NULL;
 	WCHAR logs[MAX_PATH];
+	SYSTEMTIME st;
 	(void)inst;
 	(void)prev;
 	(void)cmd;
@@ -461,7 +465,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
 	QueryPerformanceFrequency(&qpf);
 	g_app.t0 = now_s();
 	paths();
-	argc = 0;
 	argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 	for (i = 1; argv && i < argc; i++) {
 		if (!wcscmp(argv[i], L"--selftest")) {
@@ -474,9 +477,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
 		}
 	}
 	if (!test && !render_dir && !toasts) {
-		mx = CreateMutexW(NULL, TRUE, L"Ghostlay");
-		if (GetLastError() == ERROR_ALREADY_EXISTS) {
-			CloseHandle(mx);
+		mx = CreateMutexW(NULL, FALSE, L"Ghostlay");
+		if (!mx || GetLastError() == ERROR_ALREADY_EXISTS) {
+			if (mx) {
+				CloseHandle(mx);
+			}
 			LocalFree(argv);
 			return 0;
 		}
@@ -484,10 +489,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
 	swprintf(logs, MAX_PATH, L"%ls\\logs", g_app.data);
 	CreateDirectoryW(g_app.data, NULL);
 	CreateDirectoryW(logs, NULL);
-	log_open(logs, mx ? L"ghostlay.log" : L"ghostlay-offline.log", !mx);
+	log_open(logs, mx ? L"ghostlay" : L"ghostlay-offline", !mx);
 	g_app.wake = CreateEventW(NULL, FALSE, FALSE, NULL);
 	CoInitializeEx(NULL, COINIT_MULTITHREADED);
-	glog("Ghostlay %s%s", VERSION_PREFIX, VERSION);
+	GetLocalTime(&st);
+	glog("Ghostlay %s%s, %04d-%02d-%02d %02d:%02d:%02d", VERSION_PREFIX, VERSION, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
 	if (mx) {
 		cfg_load();
 	} else {
