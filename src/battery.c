@@ -180,7 +180,7 @@ static void order(struct bat_snap *s) {
 }
 
 static bool armed(void) {
-	return g_app.worn && g_cfg.bat_alerts && g_cfg.notif_on;
+	return g_cfg.bat_alerts && g_cfg.notif_on;
 }
 
 static bool due(double now, double prev, uint32_t g, uint32_t pg) {
@@ -304,7 +304,6 @@ int battery_selftest(void) {
 	struct track t[3];
 	struct bat_dev b;
 	double prev = -1e9;
-	bool worn = g_app.worn;
 	uint32_t pg = 0;
 	int hit[BD_TRACKER + MAX_TRACKERS], fail = 0, i, j, got;
 	for (i = 0; i < (int)ARRAYSIZE(poll); i++) {
@@ -422,14 +421,13 @@ int battery_selftest(void) {
 		glog("battery: warning controller notification is wrong");
 		fail++;
 	}
-	g_app.worn = g_cfg.bat_alerts = g_cfg.notif_on = true;
+	g_cfg.bat_alerts = g_cfg.notif_on = true;
 	got = armed();
 	g_cfg.notif_on = false;
 	if (!got || armed()) {
 		glog("battery: alerts are not stopped by the notifications switch");
 		fail++;
 	}
-	g_app.worn = worn;
 	g_cfg = saved;
 	return fail;
 }

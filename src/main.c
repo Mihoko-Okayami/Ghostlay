@@ -346,8 +346,7 @@ static double frame(double now, double dt) {
 	fast |= panel_update();
 	battery_update(now);
 	cfg_update(now);
-	if (!g_app.worn) return 0.5;
-	return fast ? 1.0 / 90 : 1.0 / 20;
+	return fast ? vr_frame() : 1.0 / 20;
 }
 
 static int run(void) {

@@ -1031,7 +1031,7 @@ bool watch_update(double dt) {
 	if (pw) {
 		ovl_rel(&w.ov, dev, &xf);
 		wm = m34_mul(pw, &rel);
-		face = ph && g_app.worn && v3_dot(v3_norm(m34_col(&wm, 2)), v3_norm(v3_sub(m34_pos(ph), m34_pos(&wm)))) >= w.clip;
+		face = ph && v3_dot(v3_norm(m34_col(&wm, 2)), v3_norm(v3_sub(m34_pos(ph), m34_pos(&wm)))) >= w.clip;
 	}
 	a = pw ? w.alpha + (face ? 1 : -1) * (float)dt / 0.2f : 0;
 	a = clampf(a, 0, 1);

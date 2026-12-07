@@ -63,6 +63,7 @@ struct quat q_from_m34(const HmdMatrix34_t *m);
 struct quat q_slerp(struct quat a, struct quat b, float t);
 bool vr_connect(void);
 void vr_disconnect(void);
+double vr_frame(void);
 bool vr_alive(void);
 void vr_events(void);
 void vr_poses(void);

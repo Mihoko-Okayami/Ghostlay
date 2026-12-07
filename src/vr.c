@@ -32,7 +32,7 @@ static HMODULE client;
 static struct vr_core *core;
 static HANDLE server;
 static int autolaunch = -1;
-static float frame_s = 1.0f / 90, photons_s = 0.011f;
+static float frame_s = 1.0f / 60, photons_s = 0.011f;
 static EVRInitError last_err = EVRInitError_VRInitError_None;
 
 static struct { const char *what; int e; } ck_seen[32];
@@ -289,14 +289,16 @@ static bool alive(HANDLE s) {
 	return seen;
 }
 
-static bool worn_level(void) {
-	EDeviceActivityLevel l = g_sys->GetTrackedDeviceActivityLevel(0);
-	return l == EDeviceActivityLevel_k_EDeviceActivityLevel_UserInteraction || l == EDeviceActivityLevel_k_EDeviceActivityLevel_UserInteraction_Timeout || l == EDeviceActivityLevel_k_EDeviceActivityLevel_Unknown;
+static void rate(void) {
+	float hz = vr_prop_float(0, ETrackedDeviceProperty_Prop_DisplayFrequency_Float, 60);
+	frame_s = 1.0f / (hz > 20 ? hz : 60);
+	photons_s = vr_prop_float(0, ETrackedDeviceProperty_Prop_SecondsFromVsyncToPhotons_Float, 0.011f);
 }
 
 static void vr_devices(void) {
 	TrackedDeviceIndex_t i;
 	if (!g_sys) return;
+	rate();
 	g_dev.hmd = g_sys->IsTrackedDeviceConnected(0) ? 0 : VR_NO_DEV;
 	g_dev.left = g_sys->GetTrackedDeviceIndexForControllerRole(ETrackedControllerRole_TrackedControllerRole_LeftHand);
 	g_dev.right = g_sys->GetTrackedDeviceIndexForControllerRole(ETrackedControllerRole_TrackedControllerRole_RightHand);
@@ -311,7 +313,6 @@ static void vr_devices(void) {
 
 bool vr_connect(void) {
 	EVRInitError e;
-	float hz;
 	bool seen;
 	HANDLE s;
 	ck_n = 0;
@@ -349,17 +350,13 @@ bool vr_connect(void) {
 	if (!g_inp) {
 		glog("VR interface unavailable: %s", IVRInput_Version);
 	}
-	hz = vr_prop_float(0, ETrackedDeviceProperty_Prop_DisplayFrequency_Float, 90);
-	frame_s = 1.0f / (hz > 20 ? hz : 90);
-	photons_s = vr_prop_float(0, ETrackedDeviceProperty_Prop_SecondsFromVsyncToPhotons_Float, 0.011f);
-	g_app.worn = worn_level();
 	memset(g_pose, 0, sizeof(g_pose));
 	vr_devices();
 	autolaunch = -1;
 	if (!server) {
 		glog("vrserver.exe not found: a SteamVR crash will not be detected");
 	}
-	glog("SteamVR %s connected: %.0f Hz, adapter %d, headset %s", g_sys->GetRuntimeVersion(), hz, vr_adapter(), g_app.worn ? "worn" : "not worn");
+	glog("SteamVR %s connected: %.0f Hz, adapter %d", g_sys->GetRuntimeVersion(), 1 / frame_s, vr_adapter());
 	return true;
 }
 
@@ -376,7 +373,10 @@ void vr_disconnect(void) {
 	g_apps = NULL;
 	g_inp = NULL;
 	g_set = NULL;
-	g_app.worn = false;
+}
+
+double vr_frame(void) {
+	return frame_s;
 }
 
 bool vr_alive(void) {
@@ -385,7 +385,7 @@ bool vr_alive(void) {
 
 void vr_events(void) {
 	struct VREvent_t e;
-	bool devs = false, level = false;
+	bool devs = false;
 	if (!g_sys) return;
 	while (g_sys->PollNextEvent(&e, sizeof(e))) {
 		switch (e.eventType) {
@@ -399,19 +399,15 @@ void vr_events(void) {
 		case EVREventType_VREvent_TrackedDeviceRoleChanged:
 			devs = true;
 			break;
-		case EVREventType_VREvent_TrackedDeviceUserInteractionStarted:
-		case EVREventType_VREvent_TrackedDeviceUserInteractionEnded:
-		case EVREventType_VREvent_EnterStandbyMode:
-		case EVREventType_VREvent_LeaveStandbyMode:
-			level = true;
+		case EVREventType_VREvent_PropertyChanged:
+			if (e.trackedDeviceIndex == 0 && (e.data.property.prop == ETrackedDeviceProperty_Prop_DisplayFrequency_Float || e.data.property.prop == ETrackedDeviceProperty_Prop_SecondsFromVsyncToPhotons_Float)) {
+				rate();
+			}
 			break;
 		}
 	}
 	if (devs) {
 		vr_devices();
-	}
-	if (level) {
-		g_app.worn = worn_level();
 	}
 }
 

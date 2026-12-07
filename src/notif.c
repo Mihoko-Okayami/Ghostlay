@@ -21,6 +21,7 @@
 
 #define POP_S 0.5f
 #define OUT_S 0.3f
+#define LOST_S 2.0
 #define DISCORD_CAP 8
 #define NOTIF_CAP 32
 #define TW 1024
@@ -35,7 +36,7 @@ static struct notif_hist hist[HIST_CAP];
 static int qh, qn, step, lines, hh, hn;
 static long drops;
 static bool active, placed, ready, on = true, dnd, viewing;
-static double start, drop_t;
+static double start, drop_t, head_at;
 static uint32_t lay_gen, gfx_seen, hver, ids, sess;
 static float cw, ch, dur;
 static struct v3 pos;
@@ -234,6 +235,20 @@ static bool pop(void) {
 	}
 	ReleaseSRWLockExclusive(&lk);
 	return ok;
+}
+
+static void drain(void) {
+	SYSTEMTIME st;
+	GetLocalTime(&st);
+	AcquireSRWLockExclusive(&lk);
+	if (active && !ready) {
+		miss(&cur, &st);
+		active = false;
+	}
+	for (; qn; qn--, qh = (qh + 1) % NOTIF_CAP) {
+		miss(&q[qh], &st);
+	}
+	ReleaseSRWLockExclusive(&lk);
 }
 
 static void remember(const struct notif *n, const SYSTEMTIME *at) {
@@ -562,6 +577,10 @@ static void begin(double now) {
 	lay_gen = g_cfg_gen - 1;
 	gfx_seen = g_gfx_gen - 1;
 	ready = false;
+	placed = false;
+}
+
+static void chime(void) {
 	if (cur.sfx != SFX_NONE && (g_cfg.notif_sound || cur.icon == NI_BATTERY)) {
 		audio_play(cur.sfx, cur.volume * g_cfg.notif_volume / 100.0f);
 	}
@@ -588,25 +607,32 @@ bool notif_update(double dt) {
 	int k;
 	HmdMatrix34_t m;
 	SYSTEMTIME st;
+	bool lost;
 	if (active && !on && !ready) {
 		active = false;
 	} else if (active && !on && now - start < dur) {
 		start = now - dur;
 	}
+	if (!ov.h || vr_pose(0)) {
+		head_at = now;
+	}
+	lost = now - head_at >= LOST_S;
+	if (lost) {
+		drain();
+	}
 	if (active && now - start >= dur + OUT_S) {
 		if (!ready) {
 			GetLocalTime(&st);
 			AcquireSRWLockExclusive(&lk);
-			record(&cur, &st, true);
+			miss(&cur, &st);
 			ReleaseSRWLockExclusive(&lk);
 		}
 		active = false;
 	}
 	if (!active) {
-		active = pop();
+		active = !lost && pop();
 		if (!active) {
 			ovl_show(&ov, false);
-			placed = false;
 			return false;
 		}
 		begin(now);
@@ -624,7 +650,11 @@ bool notif_update(double dt) {
 	}
 	if (!ov.h) return false;
 	follow((float)dt);
-	if (!placed) return true;
+	if (!ready && !vr_pose(0)) {
+		start = now;
+		ovl_show(&ov, false);
+		return false;
+	}
 	if (lay_gen != g_cfg_gen || gfx_seen != g_gfx_gen) {
 		if (gfx_seen != g_gfx_gen && cur.icon == NI_IMAGE) {
 			gx_bmp_set(bmp, cur.img, ICON_PX * 4);
@@ -642,6 +672,7 @@ bool notif_update(double dt) {
 		if (!ready) {
 			GetLocalTime(&st);
 			remember(&cur, &st);
+			chime();
 		}
 		ready = true;
 	}
@@ -660,7 +691,7 @@ void notif_init(void) {
 	}
 	tex = gx_tex_new(TW, TH);
 	bmp = gx_bmp_new(ICON_PX, ICON_PX);
-	active = placed = false;
+	head_at = now_s();
 }
 
 void notif_shutdown(void) {
@@ -971,6 +1002,38 @@ static int lost_test(void) {
 	return fail;
 }
 
+static int blind_test(void) {
+	static struct notif n;
+	static struct notif_hist h[3];
+	int fail = 0;
+	notif_hist_clear();
+	qh = qn = 0;
+	active = false;
+	notif_config(true);
+	notif_dnd_set(false);
+	dc_card(&n, NO_UDP, NI_DEFAULT, L"a", L"x");
+	n.sfx = SFX_NONE;
+	fail += !notif_push(&n);
+	n.title[0] = L'b';
+	fail += !notif_push(&n);
+	notif_update(0);
+	fail += !active || ready || qn != 1;
+	drain();
+	fail += active || qn || notif_hist_read(3, h) != 2 || !h[0].missed || !h[1].missed || unseen() != 2;
+	active = ready = true;
+	n.title[0] = L'c';
+	fail += !notif_push(&n);
+	drain();
+	fail += !active || qn || notif_hist_read(0, NULL) != 3;
+	active = ready = false;
+	notif_hist_clear();
+	qh = qn = 0;
+	if (fail) {
+		glog("notif: no head pose selftest failed (%d)", fail);
+	}
+	return fail;
+}
+
 int notif_selftest(void) {
 	static struct notif n;
 	WCHAR nm[128], val[16], trk[64];
@@ -996,7 +1059,7 @@ int notif_selftest(void) {
 	swprintf(trk, ARRAYSIZE(trk), tr(S_N_DEV_TRACKER), 2);
 	notif_bat_text(BD_TRACKER + 1, BR_NONE, 14, nm, val);
 	fail += wcsncmp(nm, trk, wcslen(trk)) != 0;
-	return fail + burst_test() + initial_test() + hist_test() + dnd_test() + lost_test();
+	return fail + burst_test() + initial_test() + hist_test() + dnd_test() + lost_test() + blind_test();
 }
 
 bool notif_render_card(const struct notif *n, float f, const WCHAR *path) {
