@@ -67,7 +67,7 @@ struct lay {
 	const WCHAR *loc;
 	uint64_t key;
 	int len, font, flags;
-	float w, h;
+	float h;
 	uint32_t used;
 };
 
@@ -908,7 +908,6 @@ static struct lay *layout(int font, const WCHAR *s, float w, int flags) {
 	v->len = n;
 	v->font = font;
 	v->flags = flags;
-	v->w = w;
 	v->h = -1;
 	v->used = ++lay_tick;
 	return v;
