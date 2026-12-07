@@ -518,7 +518,7 @@ bool laser_update(double dt) {
 	}
 	armed = true;
 	vr_analog(a_push, 0, &f, &push);
-	push = copysignf(fmaxf(0, (fabsf(push) - STICK_DZ) / (1 - STICK_DZ)), push);
+	push = fabsf(f) > fabsf(push) ? 0 : copysignf(fmaxf(0, (fabsf(push) - STICK_DZ) / (1 - STICK_DZ)), push);
 	if (s >= 0 && vr_analog(a_stick, hands[s].src, &stick_x, &stick_y)) {
 		stick_on = hands[s].hov;
 	}
