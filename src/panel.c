@@ -69,7 +69,7 @@ enum {
 	W_NONE, W_NAV, W_CLOSE = W_NAV + PG_NAV, W_BACK, W_SCRIM, W_LANG, W_LANG_OPT, W_AUTOLAUNCH = W_LANG_OPT + LANG_COUNT, W_QUIT,
 	W_WRIST, W_WRIST_R, W_SIZE, W_ANGLE, W_OPACITY, W_CLOCK, W_CLOCK24, W_CHOOSE, W_MEDIA, W_WHEEL, W_BRIGHT, W_HTML, W_COLOR_RESET, W_PRESET, W_TEST_NOTIF = W_PRESET + PRESETS,
 	W_POS_RESET, W_WATCH_RESET, W_DISPLAY_RESET, W_DUR_RESET, W_NBEH_RESET, W_ABEH_RESET, W_TIER_RESET, W_DIST, W_HEIGHT, W_HOFF, W_NSIZE, W_MIN_DEC, W_MIN_INC, W_MAX_DEC, W_MAX_INC, W_NSOUND, W_VOLUME, W_UDP, W_PORT, W_PORT_DEFAULT, W_DISCORD, W_NOTIFS,
-	W_TEST_ALERT, W_ALERTS, W_ASOUND, W_AVOLUME, W_CHARGE, W_ADND, W_TIER_ADD, W_TIER, W_TIER_DEL = W_TIER + MAX_TIERS, W_DEV = W_TIER_DEL + MAX_TIERS,
+	W_PREVIEW, W_TEST_ALERT, W_ALERTS, W_ASOUND, W_AVOLUME, W_CHARGE, W_ADND, W_TIER_ADD, W_TIER, W_TIER_DEL = W_TIER + MAX_TIERS, W_DEV = W_TIER_DEL + MAX_TIERS,
 	W_KEY = W_DEV + DEV_TYPES, W_KEY_BS = W_KEY + KEY_BS, W_KEY_CLR, W_KP_DEF, W_KP_OK, W_KP_CLOSE
 };
 
@@ -96,7 +96,7 @@ static struct ovl ovl, grab;
 static struct laser_target lt_panel, lt_grab;
 static struct gx_tex *tex, *gtex;
 static struct gx_bmp *wheel;
-static bool is_open, dd, dirty, gdirty, ghover, drag, wheel_done, wheel_ok, fresh, inner, stick;
+static bool is_open, dd, dirty, gdirty, ghover, drag, wheel_done, wheel_ok, fresh, inner, stick, previewing;
 static int page, hover, active, kp, nhit, wn, minute = -1, glang = -1, fnt[F_COUNT];
 static WCHAR kv[8];
 static float mx, my, ch, cs, cv, sec_x, sec_w, sec_top, fade = 1, scroll, smax, bottom;
@@ -876,7 +876,7 @@ static float shared_note(float y) {
 static void pg_cards(void) {
 	WCHAR b[32];
 	float y;
-	hdr_title(S_P_CARDS, HDR_CLOSE - 16);
+	hdr_title(S_P_CARDS, hdr_btn(W_PREVIEW, previewing ? &b_hacc : &b_head, IC_EYE, 2.2f, tr(S_CP_PREVIEW)) - 16);
 	hdr_close();
 	content(true);
 	y = rsec(shared_note(TOP), 4 * R1, S_CP_POSITION, W_POS_RESET, changed_from(W_POS_RESET));
@@ -1421,6 +1421,10 @@ static void click(int id) {
 	case W_TEST_NOTIF:
 		notif_test();
 		break;
+	case W_PREVIEW:
+		previewing = !previewing;
+		notif_preview(previewing);
+		break;
 	case W_WATCH_RESET:
 		set_i(&g_cfg.wrist, d.wrist);
 		set_i(&g_cfg.watch_size, d.watch_size);
@@ -1654,6 +1658,10 @@ bool panel_update(double dt) {
 	struct udp_status u;
 	bool moving;
 	int h;
+	if (previewing && (!is_open || page != PG_CARDS)) {
+		previewing = false;
+		notif_preview(false);
+	}
 	if (!is_open) return false;
 	moving = scroll_step((float)dt);
 	if (gfx_gen != g_gfx_gen) {

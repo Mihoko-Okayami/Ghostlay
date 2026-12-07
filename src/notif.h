@@ -14,7 +14,7 @@ enum { NK_NORMAL, NK_CRITICAL };
 
 enum { NI_DEFAULT, NI_WARNING, NI_ERROR, NI_IMAGE, NI_BATTERY, NI_INITIAL, NI_CHARGE_ON, NI_CHARGE_OFF };
 
-enum { NO_UDP, NO_DISCORD, NO_TEST };
+enum { NO_UDP, NO_DISCORD, NO_TEST, NO_PREVIEW };
 
 struct gx_bmp;
 
@@ -42,6 +42,7 @@ void notif_config(bool on);
 bool notif_push(const struct notif *n);
 bool notif_has_room(void);
 void notif_test(void);
+void notif_preview(bool on);
 bool notif_update(double dt);
 float notif_bat_line(int dev, int role, int pct, uint32_t rgb, float size, float x, float y, float w, float h, int flags, bool paint);
 bool notif_bat(int icon);

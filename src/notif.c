@@ -1,3 +1,4 @@
+#include <float.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -37,7 +38,7 @@ static struct notif q[NOTIF_CAP], cur;
 static struct notif_hist hist[HIST_CAP];
 static int qh, qn, step, lines, hh, hn;
 static long drops;
-static bool active, placed, ready, on = true, dnd, viewing;
+static bool active, placed, ready, on = true, dnd, viewing, preview;
 static double start, drop_t, head_at;
 static uint32_t lay_gen, gfx_seen, hver, ids, sess;
 static float cw, ch, dur;
@@ -82,7 +83,7 @@ static bool loud(const struct notif *n) {
 }
 
 static bool always(const struct notif *n) {
-	return n->origin == NO_TEST || notif_bat(n->icon);
+	return n->origin == NO_TEST || n->origin == NO_PREVIEW || notif_bat(n->icon);
 }
 
 bool notif_hist_on(void) {
@@ -124,7 +125,7 @@ static void fill(struct notif_hist *h, const struct notif *n, const SYSTEMTIME *
 
 static void record(const struct notif *n, const SYSTEMTIME *at, bool missed) {
 	struct notif_hist *h;
-	if (!on && !(notif_bat(n->icon) && notif_hist_on())) return;
+	if (n->origin == NO_PREVIEW || (!on && !(notif_bat(n->icon) && notif_hist_on()))) return;
 	hh = (hh + HIST_CAP - 1) % HIST_CAP;
 	hn += hn < HIST_CAP;
 	h = &hist[hh];
@@ -266,11 +267,29 @@ static bool pop(void) {
 	return ok;
 }
 
+static void unpop(void) {
+	SYSTEMTIME st;
+	int lead;
+	GetLocalTime(&st);
+	AcquireSRWLockExclusive(&lk);
+	lead = leading();
+	if (qn == NOTIF_CAP && lead < qn) {
+		miss(slot(qn - 1), &st);
+		qn--;
+	}
+	if (qn < NOTIF_CAP) {
+		insert(&cur, notif_bat(cur.icon) ? 0 : lead);
+	} else {
+		miss(&cur, &st);
+	}
+	ReleaseSRWLockExclusive(&lk);
+}
+
 static void drain(void) {
 	SYSTEMTIME st;
 	GetLocalTime(&st);
 	AcquireSRWLockExclusive(&lk);
-	if (active && !ready) {
+	if (active && !ready && cur.origin != NO_PREVIEW) {
 		miss(&cur, &st);
 		active = false;
 	}
@@ -664,10 +683,18 @@ static float pop_ease(float x) {
 	return 3 * u * (1 - u) * (1 - u) * 1.4f + 3 * u * u * (1 - u) + u * u * u;
 }
 
+static void test_card(struct notif *n) {
+	notif_blank(n, NO_UDP);
+	n->timeout = 5;
+	put(n->title, ARRAYSIZE(n->title), tr(S_N_TEST_TITLE));
+	put(n->body, ARRAYSIZE(n->body), tr(S_N_TEST_BODY));
+	put(n->source, ARRAYSIZE(n->source), tr(S_APP_NAME));
+}
+
 static void begin(double now) {
 	float lo = (float)g_cfg.dur_min, hi = (float)g_cfg.dur_max;
 	start = now;
-	dur = fminf(fmaxf(cur.timeout, lo), hi);
+	dur = cur.origin == NO_PREVIEW ? FLT_MAX : fminf(fmaxf(cur.timeout, lo), hi);
 	lay_gen = g_cfg_gen - 1;
 	gfx_seen = g_gfx_gen - 1;
 	ready = false;
@@ -707,6 +734,24 @@ bool notif_update(double dt) {
 	} else if (active && !on && !always(&cur) && now - start < dur) {
 		start = now - dur;
 	}
+	if (preview && active && cur.origin == NO_PREVIEW) {
+		dur = FLT_MAX;
+	} else if (preview && active && !ready) {
+		unpop();
+		active = false;
+	} else if (preview && active) {
+		start = fmin(start, now - dur);
+	} else if (preview) {
+		test_card(&cur);
+		cur.origin = NO_PREVIEW;
+		cur.sfx = SFX_NONE;
+		active = true;
+		begin(now);
+	} else if (active && cur.origin == NO_PREVIEW && !ready) {
+		active = false;
+	} else if (active && cur.origin == NO_PREVIEW && now - start < dur) {
+		dur = (float)(now - start);
+	}
 	if (!ov.h || vr_pose(0)) {
 		head_at = now;
 	}
@@ -724,7 +769,7 @@ bool notif_update(double dt) {
 		active = false;
 	}
 	if (!active) {
-		active = !lost && pop();
+		active = !preview && !lost && pop();
 		if (!active) {
 			ovl_show(&ov, false);
 			return false;
@@ -779,6 +824,10 @@ bool notif_update(double dt) {
 	return true;
 }
 
+void notif_preview(bool v) {
+	preview = v;
+}
+
 void notif_init(void) {
 	if (ovl_create(&ov, GL_APP_KEY ".notif", "Ghostlay notifications")) {
 		ovl_sort(&ov, 100);
@@ -794,7 +843,7 @@ void notif_shutdown(void) {
 	gx_bmp_free(bmp);
 	tex = NULL;
 	bmp = NULL;
-	active = placed = false;
+	active = placed = preview = false;
 	AcquireSRWLockExclusive(&lk);
 	qh = qn = 0;
 	dnd = viewing = false;
@@ -810,14 +859,6 @@ void notif_blank(struct notif *n, int origin) {
 	n->volume = 0.7f;
 	n->opacity = 1;
 	n->origin = origin;
-}
-
-static void test_card(struct notif *n) {
-	notif_blank(n, NO_UDP);
-	n->timeout = 5;
-	put(n->title, ARRAYSIZE(n->title), tr(S_N_TEST_TITLE));
-	put(n->body, ARRAYSIZE(n->body), tr(S_N_TEST_BODY));
-	put(n->source, ARRAYSIZE(n->source), tr(S_APP_NAME));
 }
 
 void notif_test(void) {
@@ -1159,6 +1200,87 @@ static int blind_test(void) {
 	return fail;
 }
 
+static int preview_test(void) {
+	static struct notif n;
+	int fail = 0;
+	notif_hist_clear();
+	qh = qn = 0;
+	active = false;
+	notif_config(true);
+	notif_dnd_set(false);
+	dc_card(&n, NO_UDP, NI_DEFAULT, L"x", L"y");
+	n.sfx = SFX_NONE;
+	fail += !notif_push(&n);
+	notif_update(0);
+	fail += !active || cur.origin != NO_UDP || qn;
+	notif_preview(true);
+	notif_update(0);
+	fail += active || qn != 1 || notif_hist_read(0, NULL);
+	notif_update(0);
+	fail += !active || cur.origin != NO_PREVIEW || cur.sfx != SFX_NONE || qn != 1;
+	start = now_s() - 3600;
+	notif_update(0);
+	fail += !active || cur.origin != NO_PREVIEW;
+	notif_preview(false);
+	ready = true;
+	notif_update(0);
+	start -= OUT_S + 1;
+	notif_update(0);
+	fail += !active || cur.origin != NO_UDP || qn || notif_hist_read(0, NULL);
+	notif_preview(true);
+	notif_update(0);
+	notif_update(0);
+	fail += !active || cur.origin != NO_PREVIEW || qn != 1;
+	notif_preview(false);
+	notif_update(0);
+	fail += !active || cur.origin != NO_UDP || qn || notif_hist_read(0, NULL);
+	notif_hist_clear();
+	qh = qn = 0;
+	active = false;
+	if (fail) {
+		glog("notif: card preview selftest failed (%d)", fail);
+	}
+	return fail;
+}
+
+static int unpop_test(void) {
+	static struct notif n;
+	int fail = 0, i;
+	notif_hist_clear();
+	qh = qn = 0;
+	active = false;
+	notif_config(true);
+	notif_dnd_set(false);
+	dc_card(&n, NO_UDP, NI_DEFAULT, L"c", L"y");
+	fail += !notif_push(&n) || !pop();
+	dc_card(&n, NO_UDP, NI_BATTERY, L"a", L"y");
+	fail += !notif_push(&n);
+	unpop();
+	fail += !pop() || wcscmp(cur.title, L"a") != 0;
+	dc_card(&n, NO_UDP, NI_CHARGE_ON, L"b", L"y");
+	fail += !notif_push(&n);
+	unpop();
+	fail += !pop() || wcscmp(cur.title, L"a") != 0 || !pop() || wcscmp(cur.title, L"b") != 0 || !pop() || wcscmp(cur.title, L"c") != 0 || pop();
+	for (i = 0; i < NOTIF_CAP; i++) {
+		dc_card(&n, NO_UDP, NI_DEFAULT, L"x", L"y");
+		swprintf(n.title, ARRAYSIZE(n.title), L"%d", i);
+		fail += !notif_push(&n);
+	}
+	dc_card(&cur, NO_UDP, NI_BATTERY, L"z", L"y");
+	unpop();
+	fail += qn != NOTIF_CAP || notif_hist_read(0, NULL) != 1 || !pop() || wcscmp(cur.title, L"z") != 0;
+	for (i = 0; i < NOTIF_CAP - 1; i++) {
+		fail += !pop() || _wtoi(cur.title) != i;
+	}
+	fail += pop();
+	notif_hist_clear();
+	qh = qn = 0;
+	if (fail) {
+		glog("notif: card put back selftest failed (%d)", fail);
+	}
+	return fail;
+}
+
 int notif_selftest(void) {
 	static struct notif n;
 	WCHAR nm[BAT_NAME], val[BAT_VALUE], trk[64];
@@ -1188,7 +1310,7 @@ int notif_selftest(void) {
 	if (fail) {
 		glog("notif: alert priority queue or battery text selftest failed");
 	}
-	return fail + burst_test() + initial_test() + hist_test() + dnd_test() + lost_test() + blind_test();
+	return fail + burst_test() + initial_test() + hist_test() + dnd_test() + lost_test() + blind_test() + preview_test() + unpop_test();
 }
 
 bool notif_render_card(const struct notif *n, float f, const WCHAR *path) {
