@@ -281,19 +281,19 @@ static void first_launch(struct cfg *c) {
 
 static bool cfg_read(const WCHAR *path, struct cfg *c) {
 	WCHAR v[256];
-	int i;
-	if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return false;
+	int n = 0, i;
 	c->bat_volume = -1;
 	for (i = 0; i < NFIELDS; i++) {
 		if (GetPrivateProfileStringW(sections[fields[i].sec], fields[i].key, L"", v, 256, path)) {
 			parse(&fields[i], c, v);
+			n++;
 		}
 	}
 	if (c->bat_volume < 0) {
 		c->bat_volume = c->notif_volume;
 	}
 	cfg_clamp(c);
-	return true;
+	return n > 0;
 }
 
 static bool cfg_write(const WCHAR *path, const struct cfg *c) {
@@ -412,6 +412,11 @@ int cfg_selftest(void) {
 	}
 	if (signbit(cfg_snap(CR_NOTIF_HOFF, 0.5f)) || cfg_snap(CR_NOTIF_HOFF, 0.5f) != 0 || cfg_snap(CR_NOTIF_DIST, 1) != 1.2f || cfg_snap(CR_WATCH_ANGLE, 1) != 180) {
 		glog("cfg: slider snap gives %g at the middle of horizontal offset", cfg_snap(CR_NOTIF_HOFF, 0.5f));
+		fail++;
+	}
+	write_file(p, "", 0);
+	if (cfg_read(p, &b)) {
+		glog("cfg: an empty file is read as a config");
 		fail++;
 	}
 	DeleteFileW(p);
