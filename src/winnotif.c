@@ -8,13 +8,13 @@
 #include <objbase.h>
 #include <psapi.h>
 
-#include "audio.h"
 #include "gfx.h"
 #include "main.h"
 #include "notif.h"
 #include "winnotif.h"
 
 #ifdef GL_TESTS
+#include "audio.h"
 #include "samples.h"
 #endif
 
