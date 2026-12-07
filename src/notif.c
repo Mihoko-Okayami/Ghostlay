@@ -670,17 +670,8 @@ static bool draw(struct gx_tex *t, const struct notif *n, struct gx_bmp *b, floa
 }
 
 static float pop_ease(float x) {
-	float lo = 0, hi = 1, u = x;
-	int i;
-	for (i = 0; i < 16; i++) {
-		u = (lo + hi) / 2;
-		if (3 * u * (1 - u) * (1 - u) * 0.34f + 3 * u * u * (1 - u) * 0.64f + u * u * u < x) {
-			lo = u;
-		} else {
-			hi = u;
-		}
-	}
-	return 3 * u * (1 - u) * (1 - u) * 1.4f + 3 * u * u * (1 - u) + u * u * u;
+	float u = x - 1;
+	return 1 + 2.2f * u * u * u + 1.2f * u * u;
 }
 
 static void test_card(struct notif *n) {
