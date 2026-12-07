@@ -42,7 +42,7 @@ enum gx_icon {
 
 extern uint32_t g_gfx_gen;
 
-bool gfx_init(int adapter);
+bool gfx_init(uint64_t adapter, bool warp);
 void gfx_shutdown(void);
 struct gx_tex *gx_tex_new(int w, int h);
 void gx_tex_free(struct gx_tex *t);

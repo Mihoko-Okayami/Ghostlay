@@ -951,7 +951,6 @@ static void keypad(void) {
 static void draw(void) {
 	dirty = false;
 	seen_gen = g_cfg_gen;
-	if (!tex) return;
 	if (page == PG_COLOR && !wheel_done) {
 		wheel_done = true;
 		wheel_ok = bake();
@@ -1000,8 +999,8 @@ static void draw_grab(void) {
 	gdirty = false;
 	glang = g_cfg.lang;
 	gacc = g_cfg.accent;
-	if (!gtex || !gx_begin(gtex)) {
-		gdirty = gtex != NULL;
+	if (!gx_begin(gtex)) {
+		gdirty = true;
 		return;
 	}
 	gx_transform(GS, 0, 0);

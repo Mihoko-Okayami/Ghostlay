@@ -1376,10 +1376,7 @@ static int fit_test(void) {
 	};
 	struct cfg saved = g_cfg;
 	int fail = 0, i;
-	if (!gfx_init(-1)) {
-		glog("watch: the fit test needs graphics");
-		return 1;
-	}
+	if (!gfx_init(0, true)) return 1;
 	for (i = 0; i < (int)ARRAYSIZE(c); i++) {
 		fail += fit_case(c[i].h24, c[i].lang, c[i].hour, c[i].minute, c[i].wday, c[i].day, c[i].mon);
 	}

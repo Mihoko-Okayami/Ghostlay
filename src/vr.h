@@ -67,7 +67,7 @@ double vr_frame(void);
 bool vr_alive(void);
 void vr_events(void);
 void vr_poses(void);
-int vr_adapter(void);
+uint64_t vr_adapter(void);
 const HmdMatrix34_t *vr_pose(TrackedDeviceIndex_t d);
 float vr_prop_float(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, float def);
 bool vr_prop_bool(TrackedDeviceIndex_t d, ETrackedDeviceProperty p);

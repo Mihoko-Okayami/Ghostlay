@@ -531,7 +531,7 @@ static bool draw(struct gx_tex *t, const struct notif *n, struct gx_bmp *b, floa
 	bool al = n->icon == NI_BATTERY, crit = al && n->kind == NK_CRITICAL;
 	float x = floorf((TW - cw) / 2), y = floorf((TH - ch) / 2) + (al ? 20 : 0), bw = crit ? 2 : 0, p = 0, r, m, a;
 	int i;
-	if (!t || !gx_begin(t)) return false;
+	if (!gx_begin(t)) return false;
 	for (i = 0; i < 12; i++) {
 		r = 1 - i / 12.0f;
 		m = r - 1 / 24.0f;
@@ -1070,7 +1070,7 @@ bool notif_render_card(const struct notif *n, float f, const WCHAR *path) {
 		gx_bmp_set(b, n->img, ICON_PX * 4);
 	}
 	layout(n);
-	ok = t && draw(t, n, b, f) && gx_save_png(t, path);
+	ok = draw(t, n, b, f) && gx_save_png(t, path);
 	gx_tex_free(t);
 	gx_bmp_free(b);
 	return ok;

@@ -356,7 +356,7 @@ bool vr_connect(void) {
 	if (!server) {
 		glog("vrserver.exe not found: a SteamVR crash will not be detected");
 	}
-	glog("SteamVR %s connected: %.0f Hz, adapter %d", g_sys->GetRuntimeVersion(), 1 / frame_s, vr_adapter());
+	glog("SteamVR %s connected: %.0f Hz", g_sys->GetRuntimeVersion(), 1 / frame_s);
 	return true;
 }
 
@@ -421,12 +421,12 @@ void vr_poses(void) {
 	g_sys->GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin_TrackingUniverseStanding, p, g_pose, VR_MAX_DEV);
 }
 
-int vr_adapter(void) {
-	int32_t i = -1;
+uint64_t vr_adapter(void) {
+	uint64_t luid = 0;
 	if (g_sys) {
-		g_sys->GetDXGIOutputInfo(&i);
+		g_sys->GetOutputDevice(&luid, ETextureType_TextureType_DirectX, NULL);
 	}
-	return i;
+	return luid;
 }
 
 const HmdMatrix34_t *vr_pose(TrackedDeviceIndex_t d) {
@@ -631,10 +631,9 @@ void ovl_mouse_scale(struct ovl *o, float w, float h) {
 }
 
 void ovl_texture(struct ovl *o, struct gx_tex *t) {
-	void *n = t ? gx_tex_native(t) : NULL;
 	Texture_t tx;
-	if (!o->h || !n) return;
-	tx = (Texture_t){ n, ETextureType_TextureType_DirectX, EColorSpace_ColorSpace_Auto };
+	if (!o->h) return;
+	tx = (Texture_t){ gx_tex_native(t), ETextureType_TextureType_DirectX, EColorSpace_ColorSpace_Auto };
 	ck(g_ovr->SetOverlayTexture(o->h, &tx), "SetOverlayTexture");
 }
 

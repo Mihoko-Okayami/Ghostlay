@@ -283,8 +283,7 @@ static void arm(HANDLE timer, double secs) {
 
 static bool start_vr(void) {
 	if (!vr_connect()) return false;
-	if (!gfx_init(vr_adapter())) {
-		glog("graphics init failed");
+	if (!gfx_init(vr_adapter(), false)) {
 		vr_disconnect();
 		return false;
 	}
@@ -412,10 +411,7 @@ static int render(const WCHAR *dir) {
 	}
 	CreateDirectoryW(full, NULL);
 	to_utf8(full, u, sizeof(u));
-	if (!gfx_init(-1)) {
-		glog("render: graphics init failed");
-		return 1;
-	}
+	if (!gfx_init(0, true)) return 1;
 	a = watch_render_samples(full);
 	b = notif_render_samples(full);
 	c = panel_render_samples(full);

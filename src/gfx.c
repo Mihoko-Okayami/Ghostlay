@@ -25,6 +25,8 @@
 #define NGEO 16
 #define NGRAD 8
 #define GT_ALIGN 3
+#define DEV_FLAGS (D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS)
+#define RETRY_S 2
 
 static const GUID iid_d2d_factory1 = { 0xbb12d362, 0xdaee, 0x4b9a, { 0xaa, 0x1d, 0x14, 0xba, 0x40, 0x1c, 0xfa, 0x1f } };
 static const GUID iid_dxgi_factory1 = { 0x770aae78, 0xf26f, 0x4dba, { 0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87 } };
@@ -128,7 +130,7 @@ static const struct icon_src icon_src[IC_COUNT] = {
 };
 
 uint32_t g_gfx_gen;
-static int adapter_idx;
+static uint64_t adapter_luid;
 static ID3D11Device *dev;
 static ID3D11DeviceContext *ctx;
 static ID2D1Factory1 *fac;
@@ -151,10 +153,11 @@ static uint32_t geo_tick;
 static struct grad grads[NGRAD];
 static int grad_next;
 static ID2D1PathGeometry *icons[IC_COUNT][2];
-static bool drawing;
+static bool drawing, soft;
 static int clips, layers;
 static float op = 1, xs = 1, xdx, xdy;
-static ULONGLONG retry_at;
+static double retry_at;
+static HRESULT failed;
 
 static void rel(void *pp) {
 	IUnknown **p = pp;
@@ -243,7 +246,6 @@ static void dev_drop(void) {
 		rel(&grads[i].br);
 		rel(&grads[i].sc);
 	}
-	drawing = false;
 	rel(&brush);
 	rel(&dc);
 	rel(&d2dev);
@@ -255,30 +257,34 @@ static void dev_drop(void) {
 	rel(&dev);
 }
 
-static bool dev_make(void) {
+static HRESULT hw_make(char *name, int n) {
 	IDXGIFactory1 *xf = NULL;
 	IDXGIAdapter1 *ad = NULL;
 	DXGI_ADAPTER_DESC1 ds = { 0 };
-	char name[256] = "default";
-	UINT fl = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
 	HRESULT hr;
+	UINT i;
+	if (adapter_luid && SUCCEEDED(CreateDXGIFactory1(&iid_dxgi_factory1, (void **)&xf))) {
+		for (i = 0; !ad && SUCCEEDED(IDXGIFactory1_EnumAdapters1(xf, i, &ad)); i++) {
+			if (FAILED(IDXGIAdapter1_GetDesc1(ad, &ds)) || ((uint64_t)(uint32_t)ds.AdapterLuid.HighPart << 32 | ds.AdapterLuid.LowPart) != adapter_luid) {
+				rel(&ad);
+			}
+		}
+	}
+	if (ad) {
+		to_utf8(ds.Description, name, n);
+	}
+	rel(&xf);
+	hr = D3D11CreateDevice((IDXGIAdapter *)ad, ad ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, NULL, DEV_FLAGS, NULL, 0, D3D11_SDK_VERSION, &dev, NULL, &ctx);
+	rel(&ad);
+	return hr;
+}
+
+static bool dev_stack(void) {
 	IDXGIDevice *xd = NULL;
 	D2D1_COLOR_F white = { 1, 1, 1, 1 };
 	bool ok;
 	struct gx_tex *t;
 	struct gx_bmp *b;
-	if (adapter_idx >= 0 && SUCCEEDED(CreateDXGIFactory1(&iid_dxgi_factory1, (void **)&xf)) && SUCCEEDED(IDXGIFactory1_EnumAdapters1(xf, adapter_idx, &ad)) && SUCCEEDED(IDXGIAdapter1_GetDesc1(ad, &ds))) {
-		to_utf8(ds.Description, name, sizeof(name));
-	}
-	rel(&xf);
-	hr = D3D11CreateDevice((IDXGIAdapter *)ad, ad ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, NULL, fl, NULL, 0, D3D11_SDK_VERSION, &dev, NULL, &ctx);
-	rel(&ad);
-	if (FAILED(hr)) {
-		glog("gfx: hardware device failed (0x%08lx), using WARP", hr);
-		strcpy(name, "WARP");
-		hr = D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_WARP, NULL, fl, NULL, 0, D3D11_SDK_VERSION, &dev, NULL, &ctx);
-	}
-	if (FAILED(hr)) return false;
 	ok = SUCCEEDED(ID3D11Device_QueryInterface(dev, &iid_dxgi_device, (void **)&xd)) && SUCCEEDED(ID2D1Factory1_CreateDevice(fac, xd, &d2dev)) && SUCCEEDED(ID2D1Device_CreateDeviceContext(d2dev, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &dc)) && SUCCEEDED(ID2D1RenderTarget_CreateSolidColorBrush(RT, &white, NULL, &brush));
 	rel(&xd);
 	if (!ok) return false;
@@ -287,23 +293,36 @@ static bool dev_make(void) {
 		tex_make(t);
 	}
 	for (b = bmps; b; b = b->next) {
-		ok = bmp_make(b) && ok;
+		bmp_make(b);
 	}
-	if (!ok) return false;
-	glog("gfx: device on %s (adapter %d)", name, adapter_idx);
+	return true;
+}
+
+static bool dev_make(void) {
+	char name[256] = "default";
+	HRESULT hr = soft ? D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_WARP, NULL, DEV_FLAGS, NULL, 0, D3D11_SDK_VERSION, &dev, NULL, &ctx) : hw_make(name, (int)sizeof(name));
+	if (SUCCEEDED(hr) && !dev_stack()) {
+		hr = E_FAIL;
+	}
+	if (FAILED(hr) && hr != failed) {
+		glog("gfx: device failed (0x%08lx), retrying", hr);
+	}
+	failed = hr;
+	if (FAILED(hr)) return false;
+	glog("gfx: device on %s", soft ? "WARP" : name);
 	return true;
 }
 
 static bool dev_ensure(void) {
+	double t = now_s();
 	if (dc) return true;
-	if (!fac || GetTickCount64() < retry_at) return false;
-	dev_drop();
+	if (t < retry_at) return false;
 	if (dev_make()) {
 		g_gfx_gen++;
 		return true;
 	}
 	dev_drop();
-	retry_at = GetTickCount64() + 2000;
+	retry_at = t + RETRY_S;
 	return false;
 }
 
@@ -338,7 +357,7 @@ void gfx_shutdown(void) {
 	rel(&fac);
 }
 
-bool gfx_init(int adapter) {
+bool gfx_init(uint64_t adapter, bool warp) {
 	static const WCHAR *want[2] = { L"Segoe UI Variable Display", L"Segoe UI Variable Text" };
 	D2D1_FACTORY_OPTIONS fo = { D2D1_DEBUG_LEVEL_NONE };
 	D2D1_STROKE_STYLE_PROPERTIES sp = { D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND, 10, D2D1_DASH_STYLE_SOLID, 0 };
@@ -347,9 +366,11 @@ bool gfx_init(int adapter) {
 	int i;
 	UINT32 idx;
 	BOOL ex;
-	if (fac) return dev_ensure();
-	adapter_idx = adapter;
-	ok = SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &iid_d2d_factory1, &fo, (void **)&fac)) && SUCCEEDED(ID2D1Factory_CreateStrokeStyle(FAC, &sp, NULL, 0, &round_st)) && SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, &iid_dwrite_factory, (IUnknown **)&dw)) && SUCCEEDED(IDWriteFactory_GetSystemFontCollection(dw, &sysfc, FALSE)) && SUCCEEDED(IDWriteFactory_CreateTypography(dw, &tnum)) && SUCCEEDED(IDWriteTypography_AddFontFeature(tnum, ft)) && SUCCEEDED(IDWriteFactory_CreateTypography(dw, &pnum)) && SUCCEEDED(IDWriteTypography_AddFontFeature(pnum, fp)) && dev_make();
+	adapter_luid = adapter;
+	soft = warp;
+	failed = S_OK;
+	retry_at = 0;
+	ok = SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &iid_d2d_factory1, &fo, (void **)&fac)) && SUCCEEDED(ID2D1Factory_CreateStrokeStyle(FAC, &sp, NULL, 0, &round_st)) && SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, &iid_dwrite_factory, (IUnknown **)&dw)) && SUCCEEDED(IDWriteFactory_GetSystemFontCollection(dw, &sysfc, FALSE)) && SUCCEEDED(IDWriteFactory_CreateTypography(dw, &tnum)) && SUCCEEDED(IDWriteTypography_AddFontFeature(tnum, ft)) && SUCCEEDED(IDWriteFactory_CreateTypography(dw, &pnum)) && SUCCEEDED(IDWriteTypography_AddFontFeature(pnum, fp));
 	if (!ok) {
 		glog("gfx: init failed");
 		gfx_shutdown();
@@ -365,19 +386,18 @@ bool gfx_init(int adapter) {
 	}
 	gx_measure(gx_font(GF_DISPLAY, 22, 600), L"0123456789:%", 0, GT_TNUM, NULL);
 	gx_measure(gx_font(GF_TEXT, 20, 500), L"Headset 0123456789", 0, 0, NULL);
+	dev_ensure();
 	return true;
 }
 
 struct gx_tex *gx_tex_new(int w, int h) {
 	struct gx_tex *t;
-	if (w <= 0 || h <= 0) return NULL;
 	t = calloc(1, sizeof(*t));
 	if (!t) return NULL;
 	t->w = w;
 	t->h = h;
-	if (dc && !tex_make(t)) {
-		free(t);
-		return NULL;
+	if (dc) {
+		tex_make(t);
 	}
 	t->next = texs;
 	texs = t;
@@ -399,6 +419,7 @@ void gx_tex_free(struct gx_tex *t) {
 	if (!dc) return;
 	x3 = NULL;
 	ID2D1Device_ClearResources(d2dev, 0);
+	ID3D11DeviceContext_ClearState(ctx);
 	ID3D11DeviceContext_Flush(ctx);
 	if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &iid_dxgi_device3, (void **)&x3))) {
 		IDXGIDevice3_Trim(x3);
@@ -407,13 +428,23 @@ void gx_tex_free(struct gx_tex *t) {
 }
 
 void *gx_tex_native(struct gx_tex *t) {
-	return t ? t->tex : NULL;
+	return t->tex;
+}
+
+static void lost(HRESULT hr, HRESULT why) {
+	glog("gfx: device lost (0x%08lx, removed 0x%08lx), recreating", hr, why);
+	dev_drop();
+	retry_at = now_s() + RETRY_S;
 }
 
 bool gx_begin(struct gx_tex *t) {
 	D2D1_COLOR_F z = { 0, 0, 0, 0 };
 	D2D1_MATRIX_3X2_F m;
-	if (drawing || !t || !dev_ensure() || (!t->bmp && !tex_make(t))) return false;
+	if (drawing || !t || !dev_ensure()) return false;
+	if (!t->bmp && !tex_make(t)) {
+		lost(S_OK, ID3D11Device_GetDeviceRemovedReason(dev));
+		return false;
+	}
 	if (cur != t) {
 		dc->lpVtbl->SetTarget(dc, (ID2D1Image *)t->bmp);
 		cur = t;
@@ -430,7 +461,7 @@ bool gx_begin(struct gx_tex *t) {
 }
 
 bool gx_end(void) {
-	HRESULT hr;
+	HRESULT hr, why;
 	if (!drawing) return false;
 	for (; layers > 0; layers--) {
 		ID2D1RenderTarget_PopLayer(RT);
@@ -441,11 +472,9 @@ bool gx_end(void) {
 	drawing = false;
 	hr = ID2D1RenderTarget_EndDraw(RT, NULL, NULL);
 	ID3D11DeviceContext_Flush(ctx);
-	if (hr != D2DERR_RECREATE_TARGET && ID3D11Device_GetDeviceRemovedReason(dev) == S_OK) return SUCCEEDED(hr);
-	glog("gfx: device lost (0x%08lx), recreating", hr);
-	dev_drop();
-	retry_at = 0;
-	dev_ensure();
+	why = ID3D11Device_GetDeviceRemovedReason(dev);
+	if (hr != D2DERR_RECREATE_TARGET && why == S_OK) return SUCCEEDED(hr);
+	lost(hr, why);
 	return false;
 }
 
@@ -930,14 +959,12 @@ float gx_baseline(int font) {
 
 struct gx_bmp *gx_bmp_new(int w, int h) {
 	struct gx_bmp *b;
-	if (w <= 0 || h <= 0) return NULL;
 	b = calloc(1, sizeof(*b));
 	if (!b) return NULL;
 	b->w = w;
 	b->h = h;
-	if (dc && !bmp_make(b)) {
-		free(b);
-		return NULL;
+	if (dc) {
+		bmp_make(b);
 	}
 	b->next = bmps;
 	bmps = b;
@@ -958,6 +985,9 @@ void gx_bmp_free(struct gx_bmp *b) {
 }
 
 bool gx_bmp_set(struct gx_bmp *b, const void *pbgra, int stride) {
+	if (b && !b->bmp && dc) {
+		bmp_make(b);
+	}
 	return b && b->bmp && pbgra && SUCCEEDED(ID2D1Bitmap_CopyFromMemory(b->bmp, NULL, pbgra, (UINT32)stride));
 }
 
