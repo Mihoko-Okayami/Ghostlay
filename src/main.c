@@ -411,7 +411,7 @@ static int render(const WCHAR *dir) {
 	CreateDirectoryW(full, NULL);
 	to_utf8(full, u, sizeof(u));
 	if (!gfx_init(0, true)) return 1;
-	gx_overflows = 0;
+	gx_overflows = gx_failures = 0;
 	a = watch_render_samples(full);
 	b = notif_render_samples(full);
 	c = panel_render_samples(full);
@@ -420,8 +420,11 @@ static int render(const WCHAR *dir) {
 	if (gx_overflows) {
 		glog("render: %d texts do not fit their frame", gx_overflows);
 	}
+	if (gx_failures) {
+		glog("render: %d drawings or images failed", gx_failures);
+	}
 	gfx_shutdown();
-	return !a || !b || !c || !d || gx_overflows;
+	return !a || !b || !c || !d || gx_overflows || gx_failures;
 }
 
 static int selftest(void) {

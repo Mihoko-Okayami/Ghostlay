@@ -100,7 +100,7 @@ void col_to_hsv(uint32_t rgb, float *h, float *s, float *v);
 
 #ifdef GL_TESTS
 extern bool gx_guard;
-extern int gx_overflows;
+extern int gx_overflows, gx_failures;
 
 bool gx_save_png(struct gx_tex *t, const WCHAR *path);
 #endif

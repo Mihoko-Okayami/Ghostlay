@@ -482,6 +482,9 @@ bool gx_end(void) {
 	hr = ID2D1RenderTarget_EndDraw(RT, NULL, NULL);
 	ID3D11DeviceContext_Flush(ctx);
 	why = ID3D11Device_GetDeviceRemovedReason(dev);
+#ifdef GL_TESTS
+	gx_failures += FAILED(hr) || why != S_OK;
+#endif
 	if (hr != D2DERR_RECREATE_TARGET && why == S_OK) return SUCCEEDED(hr);
 	lost(hr, why);
 	return false;
@@ -926,7 +929,7 @@ static void lay_height(struct lay *e, float h) {
 
 #ifdef GL_TESTS
 bool gx_guard;
-int gx_overflows;
+int gx_overflows, gx_failures;
 
 static void guard(int font, const WCHAR *s, float w, int flags) {
 	int ml = GT_NLINES(flags), lines = 0;
@@ -1113,6 +1116,7 @@ bool gx_save_png(struct gx_tex *t, const WCHAR *path) {
 	rel(&s);
 	rel(&f);
 	free(px);
+	gx_failures += !ok;
 	return ok;
 }
 #endif
