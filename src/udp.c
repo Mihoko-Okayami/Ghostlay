@@ -162,7 +162,7 @@ static int b64_icon(const char *icon, const char *e, uint8_t *img) {
 	char buf[65536];
 	const char *s;
 	int n;
-	if (!json_str(icon, e, NULL, buf, sizeof(buf))) return NI_DEFAULT;
+	if (!notif_has_room() || !json_str(icon, e, NULL, buf, sizeof(buf))) return NI_DEFAULT;
 	s = strncmp(buf, "data:", 5) ? buf : strchr(buf, ',');
 	s = s ? s + (s != buf) : buf;
 	n = b64_decode(s, (int)strlen(s), (uint8_t *)buf, sizeof(buf));
@@ -174,7 +174,7 @@ static int path_icon(const char *icon, const char *e, uint8_t *img) {
 	if (!json_str(icon, e, w, NULL, MAX_PATH)) return NI_DEFAULT;
 	if (!_wcsicmp(w, L"warning")) return NI_WARNING;
 	if (!_wcsicmp(w, L"error")) return NI_ERROR;
-	return img_local(w) && img_decode_file(w, img) ? NI_IMAGE : NI_DEFAULT;
+	return notif_has_room() && img_local(w) && img_decode_file(w, img) ? NI_IMAGE : NI_DEFAULT;
 }
 
 static bool udp_parse(const char *json, int len, struct notif *out) {
@@ -240,7 +240,7 @@ static bool udp_parse(const char *json, int len, struct notif *out) {
 	if (!out->title[wcsspn(out->title, L" \n")] && !out->body[wcsspn(out->body, L" \n")]) return false;
 	out->volume = fminf(fmaxf(out->volume, 0), 1);
 	out->opacity = out->opacity > 0 ? fminf(out->opacity, 1) : 1;
-	if (icon && notif_has_room()) {
+	if (icon) {
 		out->icon = b64 ? b64_icon(icon, e, out->img) : path_icon(icon, e, out->img);
 	}
 	return true;
