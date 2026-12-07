@@ -1068,7 +1068,7 @@ static bool decode(IWICImagingFactory *f, IWICBitmapDecoder *d, uint8_t *out) {
 	IWICBitmapClipper *cl = NULL;
 	IWICBitmapScaler *sc = NULL;
 	UINT fw = 0, fh = 0;
-	bool ok = d && out && SUCCEEDED(IWICBitmapDecoder_GetFrame(d, 0, &fr)) && SUCCEEDED(IWICBitmapFrameDecode_GetSize(fr, &fw, &fh)) && fw && fh && fw <= 2048 && fh <= 2048;
+	bool ok = SUCCEEDED(IWICBitmapDecoder_GetFrame(d, 0, &fr)) && SUCCEEDED(IWICBitmapFrameDecode_GetSize(fr, &fw, &fh)) && fw && fh && fw <= 4096 && fh <= 4096;
 	WICRect r;
 	if (ok) {
 		r = (WICRect){ 0, 0, (INT)fw, (INT)fh };
@@ -1093,7 +1093,7 @@ bool img_decode_mem(const void *data, size_t len, uint8_t *out) {
 	IWICStream *s = NULL;
 	IWICBitmapDecoder *d = NULL;
 	bool ok;
-	if (!data || len < 4 || len > 0x7FFFFFFF || (memcmp(data, "\x89PNG", 4) && memcmp(data, "\xFF\xD8\xFF", 3))) return false;
+	if (len < 4 || (memcmp(data, "\x89PNG", 4) && memcmp(data, "\xFF\xD8\xFF", 3))) return false;
 	f = wic();
 	ok = f && SUCCEEDED(IWICImagingFactory_CreateStream(f, &s)) && SUCCEEDED(IWICStream_InitializeFromMemory(s, (BYTE *)data, (DWORD)len)) && SUCCEEDED(IWICImagingFactory_CreateDecoderFromStream(f, (IStream *)s, NULL, WICDecodeMetadataCacheOnDemand, &d)) && decode(f, d, out);
 	rel(&d);
@@ -1102,20 +1102,21 @@ bool img_decode_mem(const void *data, size_t len, uint8_t *out) {
 	return ok;
 }
 
-bool img_local(const WCHAR *path) {
-	WCHAR root[4] = { 0, L':', L'\\', 0 };
-	bool local;
+bool img_on_disk(const WCHAR *path) {
+	WCHAR root[4] = { path[0], L':', L'\\', 0 };
 	UINT dt;
-	DWORD at;
-	local = ((path[0] | 32) >= L'a' && (path[0] | 32) <= L'z') && path[1] == L':' && (path[2] == L'\\' || path[2] == L'/');
-	root[0] = path[0];
-	dt = local ? GetDriveTypeW(root) : DRIVE_UNKNOWN;
-	at = dt == DRIVE_FIXED || dt == DRIVE_REMOVABLE ? GetFileAttributesW(path) : INVALID_FILE_ATTRIBUTES;
-	return at != INVALID_FILE_ATTRIBUTES && !(at & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS));
+	if ((path[0] | 32) < L'a' || (path[0] | 32) > L'z' || path[1] != L':' || (path[2] != L'\\' && path[2] != L'/')) return false;
+	dt = GetDriveTypeW(root);
+	return dt == DRIVE_FIXED || dt == DRIVE_REMOVABLE;
+}
+
+bool img_local(const WCHAR *path) {
+	DWORD at = img_on_disk(path) ? GetFileAttributesW(path) : INVALID_FILE_ATTRIBUTES;
+	return at != INVALID_FILE_ATTRIBUTES && !(at & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS));
 }
 
 bool img_decode_file(const WCHAR *path, uint8_t *out) {
-	HANDLE fh = path && *path ? CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_NO_RECALL | FILE_FLAG_SEQUENTIAL_SCAN, NULL) : INVALID_HANDLE_VALUE;
+	HANDLE fh = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_OPEN_NO_RECALL | FILE_FLAG_SEQUENTIAL_SCAN, NULL);
 	LARGE_INTEGER n = { 0 };
 	DWORD got = 0;
 	void *p;
@@ -1129,14 +1130,18 @@ bool img_decode_file(const WCHAR *path, uint8_t *out) {
 }
 
 bool img_decode_stream(IStream *s, uint8_t *out) {
-	IWICImagingFactory *f;
-	IWICBitmapDecoder *d = NULL;
+	STATSTG st = { 0 };
+	ULONG n = 0, got = 0, sz;
+	uint8_t *p;
 	bool ok;
-	if (!s) return false;
-	f = wic();
-	ok = f && SUCCEEDED(IWICImagingFactory_CreateDecoderFromStream(f, s, NULL, WICDecodeMetadataCacheOnDemand, &d)) && decode(f, d, out);
-	rel(&d);
-	rel(&f);
+	if (!s || FAILED(IStream_Stat(s, &st, STATFLAG_NONAME)) || !st.cbSize.QuadPart || st.cbSize.QuadPart > 16 << 20) return false;
+	sz = (ULONG)st.cbSize.QuadPart;
+	p = malloc(sz);
+	for (ok = p != NULL; ok && n < sz; n += got) {
+		ok = SUCCEEDED(IStream_Read(s, p + n, sz - n, &got)) && got;
+	}
+	ok = ok && img_decode_mem(p, sz, out);
+	free(p);
 	return ok;
 }
 

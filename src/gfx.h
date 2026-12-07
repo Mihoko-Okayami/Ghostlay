@@ -77,6 +77,7 @@ void gx_bmp_free(struct gx_bmp *b);
 bool gx_bmp_set(struct gx_bmp *b, const void *pbgra, int stride);
 void gx_bmp_draw(struct gx_bmp *b, float x, float y, float w, float h, float radius);
 bool img_decode_mem(const void *data, size_t len, uint8_t *out);
+bool img_on_disk(const WCHAR *path);
 bool img_local(const WCHAR *path);
 bool img_decode_file(const WCHAR *path, uint8_t *out);
 bool img_decode_stream(IStream *s, uint8_t *out);

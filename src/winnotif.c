@@ -363,15 +363,9 @@ static bool title_split(WCHAR *title, WCHAR *where, int cap) {
 	return true;
 }
 
-static bool on_disk(const WCHAR *path) {
-	WCHAR root[4] = { path[0], L':', L'\\', 0 };
-	UINT dt = path[0] ? GetDriveTypeW(root) : DRIVE_UNKNOWN;
-	return dt == DRIVE_FIXED || dt == DRIVE_REMOVABLE;
-}
-
 static int avatar(struct ctx *c, const WCHAR *path) {
-	if (!on_disk(path)) return NI_INITIAL;
-	if (!img_local(path) && GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES && WaitForSingleObject(c->stop, AVATAR_RETRY_MS) != WAIT_TIMEOUT) return NI_INITIAL;
+	if (!img_on_disk(path)) return NI_INITIAL;
+	if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES && WaitForSingleObject(c->stop, AVATAR_RETRY_MS) != WAIT_TIMEOUT) return NI_INITIAL;
 	return img_local(path) && img_decode_file(path, c->n.img) ? NI_IMAGE : NI_INITIAL;
 }
 
@@ -442,7 +436,7 @@ static bool png_size(const WCHAR *path, int *w, int *h) {
 static void report(struct ctx *c, long long id, double lat, double ms, bool ok, int kind, bool split) {
 	char lens[64], px[32];
 	int k = 0, w = 0, h = 0, i;
-	DWORD at = on_disk(c->path) ? GetFileAttributesW(c->path) : INVALID_FILE_ATTRIBUTES;
+	DWORD at = img_on_disk(c->path) ? GetFileAttributesW(c->path) : INVALID_FILE_ATTRIBUTES;
 	lens[0] = 0;
 	for (i = 0; i < c->t.ntext && k >= 0 && k < (int)sizeof(lens); i++) {
 		k += snprintf(lens + k, sizeof(lens) - k, i ? ",%d" : "%d", c->t.len[i]);
