@@ -30,12 +30,12 @@ struct bat_snap {
 
 extern struct bat_snap g_bat;
 
-int bat_level(float pct);
+int bat_pct(float pct);
+int bat_level(int pct);
 void battery_init(void);
 void battery_update(double now);
 void battery_test_alert(void);
 int bat_role_str(int role);
-void battery_shutdown(void);
 
 #ifdef GL_TESTS
 void bat_summary(struct bat_snap *s);

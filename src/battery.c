@@ -14,9 +14,10 @@
 #include "vr.h"
 
 #define BAT_PERIOD 5.0
+#define SEEN_S 10.0
 
 struct track {
-	double seen;
+	double seen, at;
 	int prev;
 	uint64_t fired[2];
 };
@@ -27,33 +28,42 @@ static struct track tk[VR_MAX_DEV];
 static double last;
 static uint32_t gen;
 
-int bat_level(float pct) {
-	int p = (int)lroundf(pct * 100);
+int bat_pct(float pct) {
+	return (int)lroundf(pct * 100);
+}
+
+int bat_level(int p) {
 	if (p <= g_cfg.bat_tiers[g_cfg.bat_ntiers - 1]) return BL_CRITICAL;
 	return p <= g_cfg.bat_tiers[0] ? BL_WARNING : BL_NORMAL;
 }
 
 static void forget(struct track *t) {
 	t->seen = -1;
+	t->at = -1e9;
 	t->prev = -1;
 }
 
 static int check(struct track *t, const struct bat_dev *b, double now, bool ok) {
-	int p = (int)lroundf(b->pct * 100), prev = t->prev, hit = -1, i, v;
+	int p = bat_pct(b->pct), prev = t->prev, hit = -1, i, v;
 	uint64_t m, *w;
-	bool f;
+	bool f, apart = now - t->at >= BAT_PERIOD - 0.5, keep = apart || b->charging;
 	if (t->seen < 0) {
 		t->seen = now;
 	}
-	t->prev = b->charging ? -1 : p;
+	if (keep) {
+		t->prev = b->charging ? -1 : p;
+	}
+	if (apart) {
+		t->at = now;
+	}
 	for (i = 0; i < g_cfg.bat_ntiers; i++) {
 		v = g_cfg.bat_tiers[i];
 		m = 1ull << (v & 63);
 		w = &t->fired[v >> 6 & 1];
 		f = *w & m;
-		if (f && p >= v + 5) {
+		if (f && apart && p >= v + 5) {
 			*w &= ~m;
-		} else if (!f && ok && !b->charging && prev >= 0 && prev <= v && p <= v && now - t->seen >= 10) {
+		} else if (!f && ok && apart && !b->charging && prev >= 0 && prev <= v && p <= v && now - t->seen >= SEEN_S) {
 			*w |= m;
 			hit = i;
 		}
@@ -138,14 +148,6 @@ static struct bat_dev rd(TrackedDeviceIndex_t i) {
 	return b;
 }
 
-static struct bat_dev rd_trk(TrackedDeviceIndex_t i) {
-	struct bat_dev b = rd(i);
-	if (b.present) {
-		b.role = role_read(i);
-	}
-	return b;
-}
-
 static int rank(const struct bat_dev *b) {
 	return b->role == BR_NONE ? BR_COUNT : b->role;
 }
@@ -183,8 +185,14 @@ static bool armed(void) {
 	return g_cfg.bat_alerts && g_cfg.notif_on;
 }
 
-static bool due(double now, double prev, uint32_t g, uint32_t pg) {
-	return g != pg || now - prev >= BAT_PERIOD;
+static bool due(double now, double *prev, uint32_t g, uint32_t *pg) {
+	bool tick = now - *prev >= BAT_PERIOD;
+	if (!tick && g == *pg) return false;
+	if (tick) {
+		*prev = now;
+	}
+	*pg = g;
+	return true;
 }
 
 static int feed(const struct bat_dev *b, unsigned int cls, double now, bool ok, uint64_t *vis) {
@@ -230,30 +238,26 @@ static bool same_snap(const struct bat_snap *a, const struct bat_snap *b) {
 	return true;
 }
 
-static void reset(void) {
+void battery_init(void) {
 	int i;
 	for (i = 0; i < VR_MAX_DEV; i++) {
-		tk[i] = (struct track){ -1, -1, { 0, 0 } };
+		tk[i] = (struct track){ 0 };
+		forget(&tk[i]);
 	}
 	g_bat = (struct bat_snap){ .version = g_bat.version + 1, .hmd.idx = VR_NO_DEV, .left.idx = VR_NO_DEV, .right.idx = VR_NO_DEV, .trk_avg = -1 };
 	last = -1e9;
-}
-
-void battery_init(void) {
-	reset();
 }
 
 void battery_update(double now) {
 	struct bat_snap s;
 	struct bat_dev b;
 	int hit[BD_TRACKER + MAX_TRACKERS], i;
-	if (!due(now, last, g_dev.gen, gen)) return;
-	last = now;
-	gen = g_dev.gen;
+	if (!due(now, &last, g_dev.gen, &gen)) return;
 	s = (struct bat_snap){ .version = g_bat.version, .hmd = rd(g_dev.hmd), .left = rd(g_dev.left), .right = rd(g_dev.right) };
 	for (i = 0; i < g_dev.ntrk; i++) {
-		b = rd_trk(g_dev.trk[i]);
+		b = rd(g_dev.trk[i]);
 		if (b.present) {
+			b.role = role_read(g_dev.trk[i]);
 			s.trk[s.ntrk++] = b;
 		}
 	}
@@ -271,10 +275,6 @@ void battery_test_alert(void) {
 	alert(BD_RIGHT, BR_NONE, g_cfg.bat_tiers[g_cfg.bat_ntiers - 1], true);
 }
 
-void battery_shutdown(void) {
-	reset();
-}
-
 #ifdef GL_TESTS
 int battery_selftest(void) {
 	static const int sets[][MAX_TIERS + 1] = { { 3, 35, 25, 15 }, { 3, 50, 30, 10 }, { 1, 35 } };
@@ -286,12 +286,13 @@ int battery_selftest(void) {
 		{ 0, 0, 120, 14, 0, 1, 2 }, { 0, 0, 125, 14, 0, 1, -1 },
 		{ 1, 0, 0, 10, 0, 1, -1 }, { 1, 0, 1, 10, 0, 1, -1 }, { 1, 0, 5, 10, 0, 1, -1 }, { 1, 0, 10, 10, 0, 1, 2 }, { 1, 0, 15, 9, 0, 1, -1 }, { 1, 0, 20, 30, 0, 1, -1 },
 		{ 1, 0, 25, -1, 0, 1, -1 }, { 1, 0, 30, 10, 0, 1, -1 }, { 1, 0, 35, 10, 0, 1, -1 }, { 1, 0, 40, 10, 0, 1, 2 }, { 1, 0, 45, 0, 0, 1, -1 },
+		{ 1, 0, 50, 60, 0, 1, -1 }, { 1, 0, 55, 30, 0, 1, -1 }, { 1, 0, 55.1f, 30, 0, 1, -1 }, { 1, 0, 60, 30, 0, 1, 0 }, { 1, 0, 62, 40, 0, 1, -1 }, { 1, 0, 65, 30, 0, 1, -1 },
 		{ 2, 0, 0, 30, 0, 1, -1 }, { 2, 0, 5, 30, 0, 1, -1 }, { 2, 0, 10, 30, 0, 1, 0 }, { 2, 2, 15, 30, 0, 1, 1 }, { 2, 0, 20, 30, 0, 1, -1 }, { 2, 3, 25, 30, 0, 1, -1 },
 		{ 2, 3, 30, 41, 0, 1, -1 }, { 2, 3, 35, 35, 0, 1, -1 }, { 2, 3, 40, 35, 0, 1, 0 }, { 2, 1, 45, 35, 0, 1, -1 }, { 2, 1, 50, 24, 0, 1, -1 }, { 2, 1, 55, 24, 0, 1, 1 },
 		{ 2, 0, 60, 14, 0, 1, -1 }, { 2, 0, 65, 13, 1, 1, -1 }, { 2, 0, 70, 13, 0, 1, -1 }, { 2, 0, 75, 12, 0, 1, 2 },
 	};
-	static const struct { float pct; int want; } lv[] = { { 1, BL_NORMAL }, { 0.36f, BL_NORMAL }, { 0.35f, BL_WARNING }, { 0.16f, BL_WARNING }, { 0.15f, BL_CRITICAL }, { 0, BL_CRITICAL } };
-	static const struct { double t; uint32_t g; bool want; } poll[] = { { 0, 1, true }, { 1, 1, false }, { 4.9, 1, false }, { 5, 1, true }, { 7, 2, true }, { 8, 2, false }, { 11.9, 2, false }, { 12, 2, true } };
+	static const struct { int pct, want; } lv[] = { { 100, BL_NORMAL }, { 36, BL_NORMAL }, { 35, BL_WARNING }, { 16, BL_WARNING }, { 15, BL_CRITICAL }, { 0, BL_CRITICAL } };
+	static const struct { double t; uint32_t g; bool want; } poll[] = { { 0, 1, true }, { 1, 1, false }, { 4.9, 1, false }, { 5, 1, true }, { 7, 2, true }, { 8, 2, false }, { 10, 2, true }, { 12, 2, false } };
 	static const struct { const char *s; int want; } rl[] = {
 		{ "TrackerRole_LeftFoot", BR_LEFT_FOOT }, { "TrackerRole_Waist", BR_WAIST }, { "trackerrole_chest", BR_CHEST }, { "TrackerRole_RightAnkle", BR_RIGHT_ANKLE }, { "TrackerRole_None", BR_NONE }, { "TrackerRole_Handed", BR_HANDED },
 		{ "vive_tracker_left_foot", BR_LEFT_FOOT }, { "vive_tracker_handed", BR_HANDED }, { "vive_tracker_right_shoulder", BR_RIGHT_SHOULDER }, { "vive_tracker", BR_NONE }, { "TrackerRole_LeftFootx", BR_NONE }, { "lighthouse", BR_NONE }, { "", BR_NONE },
@@ -307,11 +308,7 @@ int battery_selftest(void) {
 	uint32_t pg = 0;
 	int hit[BD_TRACKER + MAX_TRACKERS], fail = 0, i, j, got;
 	for (i = 0; i < (int)ARRAYSIZE(poll); i++) {
-		got = due(poll[i].t, prev, poll[i].g, pg);
-		if (got) {
-			prev = poll[i].t;
-			pg = poll[i].g;
-		}
+		got = due(poll[i].t, &prev, poll[i].g, &pg);
 		if (got != poll[i].want) {
 			glog("battery: poll at %.1f s (gen %u) is %d, expected %d", poll[i].t, poll[i].g, got, poll[i].want);
 			fail++;
@@ -364,7 +361,7 @@ int battery_selftest(void) {
 	g_cfg.bat_ntiers = 3;
 	memcpy(g_cfg.bat_tiers, sets[0] + 1, sizeof(g_cfg.bat_tiers));
 	g_cfg.bat_devices = BDEV_HMD | BDEV_CTRL | BDEV_TRK;
-	reset();
+	battery_init();
 	for (i = 0; i < (int)ARRAYSIZE(many); i++) {
 		for (j = 0; j < MAX_TRACKERS; j++) {
 			sn.trk[j] = (struct bat_dev){ true, true, false, (j == MAX_TRACKERS - 1 ? many[i].last : many[i].all) / 100.0f, (TrackedDeviceIndex_t)(VR_MAX_DEV - MAX_TRACKERS + j), BR_NONE };
@@ -378,10 +375,11 @@ int battery_selftest(void) {
 			}
 		}
 	}
-	reset();
+	battery_init();
 	g_cfg = saved;
 	for (i = 0; i < 3; i++) {
-		t[i] = (struct track){ -1, -1, { 0, 0 } };
+		t[i] = (struct track){ 0 };
+		forget(&t[i]);
 	}
 	for (i = 0; i < (int)ARRAYSIZE(seq); i++) {
 		if (seq[i].set) {
@@ -405,7 +403,7 @@ int battery_selftest(void) {
 	memcpy(g_cfg.bat_tiers, sets[0] + 1, sizeof(g_cfg.bat_tiers));
 	for (i = 0; i < (int)ARRAYSIZE(lv); i++) {
 		if (bat_level(lv[i].pct) != lv[i].want) {
-			glog("battery: level of %.2f is %d, expected %d", lv[i].pct, bat_level(lv[i].pct), lv[i].want);
+			glog("battery: level of %d%% is %d, expected %d", lv[i].pct, bat_level(lv[i].pct), lv[i].want);
 			fail++;
 		}
 	}

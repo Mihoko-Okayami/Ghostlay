@@ -99,13 +99,9 @@ static const HmdMatrix34_t xso_left = { { { -0.083190f, 0.075290f, -0.993685f, -
 static const uint32_t lvl_fill[3] = { 0xD9DCE1, C_WARN, C_CRIT }, lvl_text[3] = { C_TEXT, C_WARN, C_INK };
 static const enum str_id btn_name[3] = { S_W_DND, S_W_HISTORY, S_CONFIGURATION };
 
-static int pct_of(float p) {
-	return (int)lroundf(p * 100);
-}
-
 static int charge(const struct bat_dev *d) {
 	if (!d->present || !d->known || !d->charging) return 0;
-	return pct_of(d->pct) >= 99 ? 2 : 1;
+	return bat_pct(d->pct) >= 99 ? 2 : 1;
 }
 
 static int pop_rows(int n) {
@@ -251,7 +247,7 @@ static float head(float x, float y, float cw, bool ok, bool unlinked, int pct, i
 
 static void device(float x, float y, float cw, const WCHAR *label, enum gx_icon ic, const struct bat_dev *d) {
 	bool ok = d->present && d->known;
-	int p = pct_of(d->pct), lv = ok && !d->charging ? bat_level(p / 100.0f) : BL_NORMAL;
+	int p = bat_pct(d->pct), lv = ok && !d->charging ? bat_level(p) : BL_NORMAL;
 	float lw = head(x, y, cw, ok, !d->present, p, lv, charge(d)), lx = x;
 	if (ic < IC_COUNT) {
 		gx_icon(ic, x, y + 4, 20, 2.2f, col_rgb(ok ? C_DIM : C_OFF));
@@ -270,8 +266,8 @@ static bool trk_cell(const struct bat_snap *b, int *p, int *lv, int *chg) {
 		nc += c > 0;
 		nf += c == 2;
 	}
-	*p = pct_of(b->trk_avg);
-	*lv = ok && nc < b->trk_known ? bat_level(*p / 100.0f) : BL_NORMAL;
+	*p = bat_pct(b->trk_avg);
+	*lv = ok && nc < b->trk_known ? bat_level(*p) : BL_NORMAL;
 	*chg = nc ? (nf == nc ? 2 : 1) : 0;
 	return ok;
 }
@@ -307,8 +303,8 @@ static void trackers(float x, float y, float cw, const struct view *v) {
 	for (i = 0; i < n; i++) {
 		d = &b->trk[i];
 		ok = d->present && d->known;
-		p = pct_of(d->pct);
-		seg(x + i * (sw + 6), y + 36, sw, ok ? p / 100.0f : -1, 4, ok && !d->charging ? bat_level(p / 100.0f) : BL_NORMAL);
+		p = bat_pct(d->pct);
+		seg(x + i * (sw + 6), y + 36, sw, ok ? p / 100.0f : -1, 4, ok && !d->charging ? bat_level(p) : BL_NORMAL);
 	}
 }
 

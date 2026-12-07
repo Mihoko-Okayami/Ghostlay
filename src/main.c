@@ -307,7 +307,6 @@ static void stop_vr(void) {
 	panel_shutdown();
 	notif_shutdown();
 	watch_shutdown();
-	battery_shutdown();
 	audio_shutdown();
 	gfx_shutdown();
 	vr_disconnect();
