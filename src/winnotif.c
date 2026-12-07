@@ -197,7 +197,7 @@ static const char *sp(const char *p, const char *e) {
 
 static const char *past(const char *p, const char *e, const char *s) {
 	size_t n = strlen(s);
-	for (; p + n <= e; p++) {
+	for (; (size_t)(e - p) >= n; p++) {
 		if (!memcmp(p, s, n)) return p + n;
 	}
 	return e;
