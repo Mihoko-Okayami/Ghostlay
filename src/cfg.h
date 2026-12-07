@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 #define MAX_TIERS 5
+#define TIER_MIN 5
+#define TIER_MAX 95
 #define DEFAULT_PORT 42069
 
 enum { WRIST_LEFT, WRIST_RIGHT };
@@ -44,6 +46,7 @@ extern struct cfg g_cfg;
 extern uint32_t g_cfg_gen;
 
 void cfg_defaults(struct cfg *c);
+bool cfg_clock24(void);
 void cfg_clamp(struct cfg *c);
 float cfg_norm(int r);
 float cfg_snap(int r, float t);

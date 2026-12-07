@@ -47,9 +47,6 @@
 #define OPEN_S 0.15
 #define SNAP_S 0.12
 #define DWELL_S 0.28f
-#define DZ 0.25f
-#define DZ_ON 0.30f
-#define DZ_OFF 0.20f
 #define RATE_MAX 11.0f
 #define RATE_MIN 1.5f
 
@@ -855,19 +852,10 @@ static void sync_notif(void) {
 	w.dirty = true;
 }
 
-static float stick_rate(float x, float y, bool *on) {
-	float m = hypotf(x, y), s;
-	*on = *on ? m >= DZ_OFF : m > DZ_ON;
-	if (!*on || fabsf(x) > fabsf(y)) return 0;
-	s = fmaxf(0, (fabsf(y) - DZ) / (1 - DZ));
-	s = fmaxf(s * s * RATE_MAX, RATE_MIN);
-	return y > 0 ? -s : s;
-}
-
 static void scroll_step(double now, float dt, float sx, float sy) {
 	float max = scroll_max(), v, p = clampf(w.scroll, 0, max), k;
 	if (!w.hist && !w.popup) return;
-	v = stick_rate(sx, sy, &w.stick);
+	v = laser_stick_rate(sx, sy, &w.stick, RATE_MIN, RATE_MAX);
 	if (v != 0) {
 		p = clampf(p + v * dt, 0, max);
 		w.snap_t = -1;
@@ -1402,21 +1390,21 @@ static int scroll_test(void) {
 	bool on = false;
 	int fail = 0, i;
 	float r, prev;
-	r = stick_rate(0, -0.29f, &on);
+	r = laser_stick_rate(0, -0.29f, &on, RATE_MIN, RATE_MAX);
 	fail += ck(r == 0 && !on, "dead zone: 0.29 does not start");
-	r = stick_rate(0, -0.31f, &on);
+	r = laser_stick_rate(0, -0.31f, &on, RATE_MIN, RATE_MAX);
 	fail += ck(on && fabsf(r - RATE_MIN) < 1e-5f, "0.31 starts at the 1.5 rows/s floor");
-	r = stick_rate(0, -0.21f, &on);
+	r = laser_stick_rate(0, -0.21f, &on, RATE_MIN, RATE_MAX);
 	fail += ck(on && r > 0, "hysteresis keeps it running at 0.21");
-	r = stick_rate(0.1f, -0.15f, &on);
+	r = laser_stick_rate(0.1f, -0.15f, &on, RATE_MIN, RATE_MAX);
 	fail += ck(!on && r == 0, "stops below 0.20");
-	r = stick_rate(0, -1, &on);
+	r = laser_stick_rate(0, -1, &on, RATE_MIN, RATE_MAX);
 	fail += ck(fabsf(r - RATE_MAX) < 1e-4f, "full down is 11 rows/s");
-	r = stick_rate(0, 1, &on);
+	r = laser_stick_rate(0, 1, &on, RATE_MIN, RATE_MAX);
 	fail += ck(fabsf(r + RATE_MAX) < 1e-4f, "full up is -11 rows/s");
-	r = stick_rate(0, -0.625f, &on);
+	r = laser_stick_rate(0, -0.625f, &on, RATE_MIN, RATE_MAX);
 	fail += ck(fabsf(r - 2.75f) < 1e-4f, "quadratic speed curve");
-	r = stick_rate(0.8f, -0.5f, &on);
+	r = laser_stick_rate(0.8f, -0.5f, &on, RATE_MIN, RATE_MAX);
 	fail += ck(r == 0 && on, "x larger than y is ignored");
 	memset(&w, 0, sizeof(w));
 	w.hist = true;

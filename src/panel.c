@@ -22,18 +22,38 @@
 #define PH 800
 #define PANEL_M 0.9f
 #define MPX (PANEL_M / PW)
-#define GS 1.6f
-#define GW 1128
-#define GH 90
+#define GW 705
+#define GH 56
 #define BAR_X 464.0f
-#define GX_OFF ((GW / 2.0f - (BAR_X + 120) * GS) * MPX)
-#define GY_OFF (-(PH / 2.0f + 16 * GS + GH / 2.0f) * MPX)
+#define GX_OFF ((GW / 2.0f - (BAR_X + 120)) * MPX)
+#define GY_OFF (-(PH / 2.0f + 16 + GH / 2.0f) * MPX)
 #define WHEEL 320
-#define MAXHIT 96
+#define MAXHIT 128
+#define PRESETS 6
+#define DEV_TYPES 3
 #define OK_I 0x6FD39Au
 #define OK_T 0x8FE0B0u
+#define CX 408.0f
+#define CR 1216.0f
+#define TOP 112.0f
+#define GAP 24.0f
+#define RH 88.0f
+#define R1 64.0f
+#define CLIP_Y 104.0f
+#define SW_X 1128.0f
+#define SL_X 792.0f
+#define SL_W 312.0f
+#define SEG_X 896.0f
+#define SEG_W 160.0f
+#define HDR_CLOSE 1168.0f
+#define HDR_BTN 264.0f
+#define HDR_MAX 348.0f
+#define LANG_COLS 3
+#define LANG_W 304.0f
+#define SCROLL_V 1200.0f
+#define SCROLL_MIN 120.0f
 
-enum { PG_GENERAL, PG_WATCH, PG_NOTIF, PG_BATTERY, PG_COLOR };
+enum { PG_GENERAL, PG_WATCH, PG_CARDS, PG_NOTIF, PG_ALERTS, PG_COLOR, PG_NAV = PG_COLOR };
 
 enum { KP_NONE, KP_HTML, KP_PORT, KP_TIER };
 
@@ -41,16 +61,16 @@ enum { KEY_BS = 16, KEY_CLR };
 
 enum { KS_OK, KS_EMPTY, KS_BAD, KS_TAKEN };
 
-enum { F_T22B, F_T22, F_T20, F_T20B, F_D28, F_D32, F_D22, F_D24, F_D52, F_D20, F_D30, F_D40, F_COUNT };
+enum { F_T22B, F_T22, F_T20, F_T20B, F_T18, F_D28, F_D32, F_D22, F_D24, F_D52, F_D20, F_D30, F_D40, F_COUNT };
 
 enum { K_FILL, K_ACCENT, K_GHOST, K_DANGER };
 
 enum {
-	W_NONE, W_NAV, W_CLOSE = W_NAV + 4, W_BACK, W_SCRIM, W_LANG, W_LANG_OPT, W_AUTOLAUNCH = W_LANG_OPT + LANG_COUNT, W_QUIT,
-	W_WRIST, W_WRIST_R, W_SIZE, W_ANGLE, W_OPACITY, W_CLOCK, W_CLOCK24, W_CHOOSE, W_MEDIA, W_WHEEL, W_BRIGHT, W_HTML, W_COLOR_RESET, W_PRESET, W_TEST_NOTIF = W_PRESET + 6,
-	W_POS_RESET, W_WATCH_RESET, W_DIST, W_HEIGHT, W_HOFF, W_NSIZE, W_MIN_DEC, W_MIN_INC, W_MAX_DEC, W_MAX_INC, W_NSOUND, W_VOLUME, W_UDP, W_PORT, W_PORT_DEFAULT, W_DISCORD, W_NOTIFS,
-	W_TEST_ALERT, W_ALERTS, W_BSOUND, W_TIER_ADD, W_TIER, W_TIER_DEL = W_TIER + MAX_TIERS, W_DEV = W_TIER_DEL + MAX_TIERS,
-	W_KEY = W_DEV + 3, W_KEY_BS = W_KEY + KEY_BS, W_KEY_CLR, W_KP_DEF, W_KP_OK, W_KP_CLOSE
+	W_NONE, W_NAV, W_CLOSE = W_NAV + PG_NAV, W_BACK, W_SCRIM, W_LANG, W_LANG_OPT, W_AUTOLAUNCH = W_LANG_OPT + LANG_COUNT, W_QUIT,
+	W_WRIST, W_WRIST_R, W_SIZE, W_ANGLE, W_OPACITY, W_CLOCK, W_CLOCK24, W_CHOOSE, W_MEDIA, W_WHEEL, W_BRIGHT, W_HTML, W_COLOR_RESET, W_PRESET, W_TEST_NOTIF = W_PRESET + PRESETS,
+	W_POS_RESET, W_WATCH_RESET, W_DISPLAY_RESET, W_DUR_RESET, W_NBEH_RESET, W_ABEH_RESET, W_TIER_RESET, W_DIST, W_HEIGHT, W_HOFF, W_NSIZE, W_MIN_DEC, W_MIN_INC, W_MAX_DEC, W_MAX_INC, W_NSOUND, W_VOLUME, W_UDP, W_PORT, W_PORT_DEFAULT, W_DISCORD, W_NOTIFS,
+	W_TEST_ALERT, W_ALERTS, W_ASOUND, W_AVOLUME, W_CHARGE, W_ADND, W_TIER_ADD, W_TIER, W_TIER_DEL = W_TIER + MAX_TIERS, W_DEV = W_TIER_DEL + MAX_TIERS,
+	W_KEY = W_DEV + DEV_TYPES, W_KEY_BS = W_KEY + KEY_BS, W_KEY_CLR, W_KP_DEF, W_KP_OK, W_KP_CLOSE
 };
 
 struct hit {
@@ -59,27 +79,27 @@ struct hit {
 };
 
 struct btn {
-	float h, r, pl, pr, gap, isz, minw;
+	float h, r, pl, pr, gap, isz;
 	int font, kind;
 	bool center;
 };
 
-static const struct btn b_head = { 64, 16, 20, 20, 10, 26, 160, F_T22B, K_FILL, true };
-static const struct btn b_hacc = { 64, 16, 24, 24, 12, 28, 0, F_T22B, K_ACCENT, true };
-static const struct btn b_back = { 64, 16, 12, 24, 8, 28, 144, F_T22B, K_FILL, false };
-static const struct btn b_ghost = { 56, 12, 16, 16, 10, 22, 0, F_T20B, K_GHOST, true };
-static const struct btn b_small = { 56, 12, 16, 20, 10, 22, 0, F_T22B, K_FILL, false };
-static const struct btn b_quit = { 56, 12, 20, 24, 12, 24, 0, F_T22B, K_DANGER, true };
-static const uint32_t presets[6] = { 0xF5B544, 0x7CC8FF, 0xB9A6FF, 0xECE6DA, 0x8EE3C8, 0xFF9FCB };
+static const struct btn b_head = { 64, 16, 20, 20, 10, 26, F_T22B, K_FILL, true };
+static const struct btn b_hacc = { 64, 16, 20, 20, 10, 26, F_T22B, K_ACCENT, true };
+static const struct btn b_back = { 64, 16, 12, 20, 8, 28, F_T22B, K_FILL, false };
+static const struct btn b_ghost = { 56, 12, 12, 8, 10, 22, F_T20B, K_GHOST, false };
+static const struct btn b_small = { 56, 12, 16, 20, 10, 22, F_T22B, K_FILL, false };
+static const struct btn b_quit = { 56, 12, 20, 24, 12, 24, F_T22B, K_DANGER, true };
+static const uint32_t presets[PRESETS] = { 0xF5B544, 0x7CC8FF, 0xB9A6FF, 0xECE6DA, 0x8EE3C8, 0xFF9FCB };
 static const WCHAR hexd[] = L"0123456789ABCDEF";
 static struct ovl ovl, grab;
 static struct laser_target lt_panel, lt_grab;
 static struct gx_tex *tex, *gtex;
 static struct gx_bmp *wheel;
-static bool is_open, dd, dirty, gdirty, ghover, drag, wheel_done, wheel_ok, fresh;
+static bool is_open, dd, dirty, gdirty, ghover, drag, wheel_done, wheel_ok, fresh, inner, stick;
 static int page, hover, active, kp, nhit, wn, minute = -1, glang = -1, fnt[F_COUNT];
 static WCHAR kv[8];
-static float mx, my, ch, cs, cv, sec_x, sec_w, fade = 1;
+static float mx, my, ch, cs, cv, sec_x, sec_w, sec_top, fade = 1, scroll, smax, bottom;
 static uint32_t seen_gen, gfx_gen, gacc;
 static HmdMatrix34_t xf;
 static const HmdMatrix34_t grab_local = { { { 1, 0, 0, GX_OFF }, { 0, 1, 0, GY_OFF }, { 0, 0, 1, 0 } } };
@@ -92,7 +112,7 @@ static bool sample;
 #endif
 
 static void fonts(void) {
-	static const struct { enum gx_family f; float s; int w; } d[F_COUNT] = { [F_T22B] = { GF_TEXT, 22, 600 }, [F_T22] = { GF_TEXT, 22, 500 }, [F_T20] = { GF_TEXT, 20, 500 }, [F_T20B] = { GF_TEXT, 20, 600 }, [F_D28] = { GF_DISPLAY, 28, 600 }, [F_D32] = { GF_DISPLAY, 32, 600 }, [F_D22] = { GF_DISPLAY, 22, 600 }, [F_D24] = { GF_DISPLAY, 24, 600 }, [F_D52] = { GF_DISPLAY, 52, 600 }, [F_D20] = { GF_DISPLAY, 20, 600 }, [F_D30] = { GF_DISPLAY, 30, 600 }, [F_D40] = { GF_DISPLAY, 40, 600 } };
+	static const struct { enum gx_family f; float s; int w; } d[F_COUNT] = { [F_T22B] = { GF_TEXT, 22, 600 }, [F_T22] = { GF_TEXT, 22, 500 }, [F_T20] = { GF_TEXT, 20, 500 }, [F_T20B] = { GF_TEXT, 20, 600 }, [F_T18] = { GF_TEXT, 18, 500 }, [F_D28] = { GF_DISPLAY, 28, 600 }, [F_D32] = { GF_DISPLAY, 32, 600 }, [F_D22] = { GF_DISPLAY, 22, 600 }, [F_D24] = { GF_DISPLAY, 24, 600 }, [F_D52] = { GF_DISPLAY, 52, 600 }, [F_D20] = { GF_DISPLAY, 20, 600 }, [F_D30] = { GF_DISPLAY, 30, 600 }, [F_D40] = { GF_DISPLAY, 40, 600 } };
 	int i;
 	for (i = 0; i < F_COUNT; i++) {
 		fnt[i] = gx_font(d[i].f, d[i].s, d[i].w);
@@ -115,10 +135,33 @@ static float text(int f, const WCHAR *s, float x, float y, float w, float h, str
 	return gx_text(fnt[f], s, x, y, w, h, c, fl);
 }
 
+static float lh(int f) {
+	return f == F_T22B || f == F_T22 ? 26 : 24;
+}
+
+static void wtext(int f, const WCHAR *s, float x, float y, float w, float h, struct gx_color c, int fl) {
+	int n = 1;
+	gx_measure(fnt[f], s, w, GT_WRAP | GT_LINES(2) | fl, &n);
+	n = n < 1 ? 1 : n;
+	text(f, s, x, y + (h - n * lh(f)) / 2, w, lh(f), c, GT_WRAP | GT_LINES(2) | GT_ELLIPSIS | fl);
+}
+
+static float fitw(int f, const WCHAR *s, float fw) {
+	float n = tw(f, s, 0);
+	return n <= fw ? n : fminf(fw, gx_measure(fnt[f], s, fw, GT_WRAP | GT_LINES(2), NULL));
+}
+
 static void hit(int id, float x, float y, float w, float h) {
-	if (nhit < MAXHIT && fade == 1) {
-		hits[nhit++] = (struct hit){ id, x, y, w, h };
+	float t;
+	if (nhit >= MAXHIT || fade != 1) return;
+	if (inner) {
+		y -= scroll;
+		t = fmaxf(y, CLIP_Y);
+		h = fminf(y + h, PH) - t;
+		y = t;
+		if (h <= 0) return;
 	}
+	hits[nhit++] = (struct hit){ id, x, y, w, h };
 }
 
 static const struct hit *hit_find(int id) {
@@ -144,7 +187,7 @@ static int st(int id) {
 }
 
 static int range_of(int id) {
-	static const struct { int id, r; } sliders[] = { { W_SIZE, CR_WATCH_SIZE }, { W_ANGLE, CR_WATCH_ANGLE }, { W_OPACITY, CR_WATCH_OPACITY }, { W_DIST, CR_NOTIF_DIST }, { W_HEIGHT, CR_NOTIF_ANGLE }, { W_HOFF, CR_NOTIF_HOFF }, { W_NSIZE, CR_NOTIF_SIZE }, { W_VOLUME, CR_NOTIF_VOLUME } };
+	static const struct { int id, r; } sliders[] = { { W_SIZE, CR_WATCH_SIZE }, { W_ANGLE, CR_WATCH_ANGLE }, { W_OPACITY, CR_WATCH_OPACITY }, { W_DIST, CR_NOTIF_DIST }, { W_HEIGHT, CR_NOTIF_ANGLE }, { W_HOFF, CR_NOTIF_HOFF }, { W_NSIZE, CR_NOTIF_SIZE }, { W_VOLUME, CR_NOTIF_VOLUME }, { W_AVOLUME, CR_ALERT_VOLUME } };
 	int i;
 	for (i = 0; i < (int)ARRAYSIZE(sliders); i++) {
 		if (sliders[i].id == id) return sliders[i].r;
@@ -190,6 +233,12 @@ static void changed(void) {
 }
 
 static void set_i(int *p, int v) {
+	if (*p == v) return;
+	*p = v;
+	changed();
+}
+
+static void set_b(bool *p, bool v) {
 	if (*p == v) return;
 	*p = v;
 	changed();
@@ -254,12 +303,10 @@ static bool bake(void) {
 	return ok;
 }
 
-static float btn(int id, const struct btn *b, float x, float y, enum gx_icon ic, float isw, const WCHAR *s, bool right) {
-	float t = tw(b->font, s, 0), cw = b->isz + b->gap + t, w = fmaxf(b->minw, b->pl + cw + b->pr), cx;
+static void btn(int id, const struct btn *b, float x, float y, float w, enum gx_icon ic, float isw, const WCHAR *s) {
+	float fw = w - b->pl - b->pr - b->isz - b->gap, t = s ? fitw(b->font, s, fw) : 0, cw = s ? b->isz + b->gap + t : b->isz, cx;
 	struct gx_color fg;
-	int k;
-	x = right ? x - w : x;
-	k = st(id);
+	int k = st(id);
 	fg = col_rgb(C_TEXT);
 	if (b->kind == K_ACCENT) {
 		gx_fill_rrect(x, y, w, b->h, b->r, tint(col_accent(), k));
@@ -274,11 +321,22 @@ static float btn(int id, const struct btn *b, float x, float y, enum gx_icon ic,
 	} else {
 		gx_fill_rrect(x, y, w, b->h, b->r, wa(0.1f + 0.06f * k));
 	}
-	cx = b->center ? x + (w - cw) / 2 : x + b->pl;
+	cx = b->center || !s ? x + (w - cw) / 2 : x + b->pl;
 	gx_icon(ic, cx, y + (b->h - b->isz) / 2, b->isz, isw, fg);
-	text(b->font, s, cx + b->isz + b->gap, y, 0, b->h, fg, 0);
+	if (s) {
+		wtext(b->font, s, cx + b->isz + b->gap, y, t + 1, b->h, fg, b->center ? GT_CENTER : 0);
+	}
 	hit(id, x, y, w, b->h);
-	return w;
+}
+
+static float fit(const struct btn *b, const WCHAR *s, float minw, float maxw) {
+	return fminf(fmaxf(minw, ceilf(b->pl + b->isz + b->gap + tw(b->font, s, 0) + b->pr) + 1), maxw);
+}
+
+static float hdr_btn(int id, const struct btn *b, enum gx_icon ic, float isw, const WCHAR *s) {
+	float w = fit(b, s, HDR_BTN, HDR_MAX), x = HDR_CLOSE - 16 - w;
+	btn(id, b, x, 24, w, ic, isw, s);
+	return x;
 }
 
 static void sw(int id, float x, float y, bool on) {
@@ -298,24 +356,25 @@ static void sw(int id, float x, float y, bool on) {
 static void seg(int id, float y, const WCHAR *a, const WCHAR *b, int sel) {
 	struct gx_color on;
 	const WCHAR *s;
-	float x = 928, bx, cx;
+	float bx, cx, t;
 	int i, k;
-	gx_fill_rrect(x, y, 288, 56, 14, wa(0.08f));
+	gx_fill_rrect(SEG_X, y, 2 * SEG_W, 56, 14, wa(0.08f));
 	for (i = 0; i < 2; i++) {
-		bx = x + i * 144;
+		bx = SEG_X + i * SEG_W;
 		s = i ? b : a;
 		k = st(id + i);
+		t = fminf(tw(i == sel ? F_T22B : F_T22, s, 0), SEG_W - 48);
 		if (i == sel) {
 			on = col_on(g_cfg.accent);
-			cx = bx + (144 - 28 - tw(F_T22B, s, 0)) / 2;
-			gx_fill_rrect(bx, y, 144, 56, 14, tint(col_accent(), k));
+			cx = bx + (SEG_W - 28 - t) / 2;
+			gx_fill_rrect(bx, y, SEG_W, 56, 14, tint(col_accent(), k));
 			gx_icon(IC_CHECK, cx, y + 18, 20, 3, on);
-			text(F_T22B, s, cx + 28, y, 0, 56, on, 0);
+			text(F_T22B, s, cx + 28, y, t + 1, 56, on, GT_ELLIPSIS);
 		} else {
-			gx_fill_rrect(bx, y, 144, 56, 14, wa(0.06f * k));
-			text(F_T22, s, bx, y, 144, 56, col_rgb(C_SOFT), GT_CENTER);
+			gx_fill_rrect(bx, y, SEG_W, 56, 14, wa(0.06f * k));
+			text(F_T22, s, bx + (SEG_W - t) / 2, y, t + 1, 56, col_rgb(C_SOFT), GT_ELLIPSIS);
 		}
-		hit(id + i, bx, y, 144, 56);
+		hit(id + i, bx, y, SEG_W, 56);
 	}
 }
 
@@ -338,14 +397,20 @@ static void slider(int id, float x, float y, float w, bool mid) {
 	hit(id, x - 28, y, w + 56, 56);
 }
 
-static void stepper(int id, float y, const WCHAR *val) {
-	float x = 1016;
+static void stepper(int id, float y, const WCHAR *val, int r) {
+	float x = CR - 200, n = cfg_norm(r);
+	bool on;
 	int i;
 	gx_fill_rrect(x, y, 200, 56, 14, wa(0.06f));
 	for (i = 0; i < 2; i++) {
-		gx_fill_rrect(x + i * 144, y, 56, 56, 14, wa(0.1f + 0.06f * st(id + i)));
+		on = i ? n < 1 : n > 0;
+		gx_opacity(on ? 1 : 0.4f);
+		gx_fill_rrect(x + i * 144, y, 56, 56, 14, wa(0.1f + (on ? 0.06f * st(id + i) : 0)));
 		gx_icon(i ? IC_PLUS : IC_MINUS, x + i * 144 + 16, y + 16, 24, 2.4f, col_rgb(C_TEXT));
-		hit(id + i, x + i * 144, y, 56, 56);
+		gx_opacity(1);
+		if (on) {
+			hit(id + i, x + i * 144, y, 56, 56);
+		}
 	}
 	text(F_D24, val, x + 56, y, 88, 56, col_rgb(C_TEXT), GT_CENTER | GT_TNUM);
 }
@@ -361,76 +426,156 @@ static void swatch(float x, float y, float w, float h, float r, uint32_t c) {
 	gx_fill_rrect(x, y, w, h, r, col_rgb(c));
 }
 
-static void status(float r, float y, enum gx_icon ic, uint32_t icc, int f, const WCHAR *s, uint32_t sc, const WCHAR *extra) {
-	float t = tw(f, s, 0), x = r - 28 - t - (extra ? tw(F_D20, extra, GT_TNUM) + 8 : 0);
-	gx_icon(ic, x, y + 18, 20, f == F_T20B ? 2.4f : 2.2f, col_rgb(icc));
-	text(f, s, x + 28, y, 0, 56, col_rgb(sc), 0);
+static void status(float r, float y, float fw, enum gx_icon ic, uint32_t icc, const WCHAR *s, uint32_t sc, const WCHAR *extra) {
+	float ew = extra ? tw(F_D20, extra, GT_TNUM) + 8 : 0, t = fminf(tw(F_T20B, s, 0), fw - 28 - ew), x = r - 28 - t - ew;
+	gx_icon(ic, x, y + 18, 20, 2.4f, col_rgb(icc));
+	text(F_T20B, s, x + 28, y, t + 1, 56, col_rgb(sc), GT_ELLIPSIS);
 	if (extra) {
 		text(F_D20, extra, x + 36 + t, y, 0, 56, col_rgb(C_TEXT), GT_TNUM);
 	}
 }
 
-static float sec(float x, float y, float w, float rows, enum str_id t) {
+static float sec(float x, float y, float w, float rows, int t, float right) {
 	bool f = fade < 1;
+	float h = t < 0 ? rows : rows + 64;
 	sec_x = x;
 	sec_w = w;
+	sec_top = y;
+	bottom = fmaxf(bottom, y + h);
 	dim(false);
-	gx_fill_rrect(x, y, w, rows + 64, 16, wa(0.06f));
+	gx_fill_rrect(x, y, w, h, 16, wa(0.06f));
 	dim(f);
-	text(F_T20B, tr(t), x + 24, y, w - 40, 56, col_rgb(C_DIM), GT_ELLIPSIS);
+	if (t < 0) return y;
+	wtext(F_T20B, tr((enum str_id)t), x + 24, y, w - 48 - (right > 0 ? right + 16 : 0), 56, col_rgb(C_DIM), 0);
 	return y + 56;
 }
 
 static void line(float y) {
+	if (y <= sec_top) return;
 	gx_fill_rect(sec_x, y, sec_w, 2, wa(0.06f));
 }
 
-static void label(float y, float h, enum str_id t, const WCHAR *sub, float right) {
-	float x = sec_x + 24, w = right - 16 - x, ty;
+static float rsec(float y, float rows, enum str_id t, int id, bool on) {
+	float gw = fit(&b_ghost, tr(S_RESET), 0, 440), cy = sec(384, y, 848, rows, t, gw);
+	gx_opacity(on || fade < 1 ? 1 : 0.4f);
+	btn(on ? id : W_NONE, &b_ghost, 1224 - gw, y, gw, IC_RESET, 2.2f, tr(S_RESET));
+	gx_opacity(1);
+	return cy;
+}
+
+static bool changed_from(int id) {
+	struct cfg d;
+	cfg_defaults(&d);
+	switch (id) {
+	case W_COLOR_RESET:
+		return g_cfg.accent != d.accent;
+	case W_WATCH_RESET:
+		return g_cfg.wrist != d.wrist || g_cfg.watch_size != d.watch_size || g_cfg.watch_angle != d.watch_angle;
+	case W_DISPLAY_RESET:
+		return g_cfg.clock24 != cfg_clock24() || g_cfg.accent != d.accent || g_cfg.watch_opacity != d.watch_opacity || g_cfg.media != d.media;
+	case W_POS_RESET:
+		return g_cfg.notif_dist != d.notif_dist || g_cfg.notif_angle != d.notif_angle || g_cfg.notif_hoff != d.notif_hoff || g_cfg.notif_size != d.notif_size;
+	case W_DUR_RESET:
+		return g_cfg.dur_min != d.dur_min || g_cfg.dur_max != d.dur_max;
+	case W_NBEH_RESET:
+		return g_cfg.notif_sound != d.notif_sound || g_cfg.notif_volume != d.notif_volume;
+	case W_ABEH_RESET:
+		return g_cfg.bat_sound != d.bat_sound || g_cfg.bat_volume != d.bat_volume || g_cfg.bat_dnd != d.bat_dnd;
+	case W_TIER_RESET:
+		return g_cfg.bat_ntiers != d.bat_ntiers || memcmp(g_cfg.bat_tiers, d.bat_tiers, d.bat_ntiers * sizeof(*d.bat_tiers));
+	}
+	return false;
+}
+
+static float ctl(float y, float h) {
+	return y + (h - 56) / 2 + 1;
+}
+
+static void label_ic(float y, float h, enum str_id t, const WCHAR *sub, float right, enum gx_icon ic, uint32_t icc, uint32_t tc) {
+	float x = sec_x + 24, w = right - 16 - x, ix = ic < IC_COUNT ? 28 : 0, ty;
+	int n = 1, f = ix > 0 ? F_T20B : F_T20;
 	line(y);
 	if (sub) {
-		ty = y + 2 + (h - 54) / 2;
+		gx_measure(fnt[f], sub, w - ix, GT_WRAP | GT_LINES(2), &n);
+		n = n < 1 ? 1 : n;
+		ty = y + 1 + (h - 28 - 24.0f * n) / 2;
 		text(F_T22B, tr(t), x, ty, w, 28, col_rgb(C_TEXT), GT_ELLIPSIS);
-		text(F_T20, sub, x, ty + 28, w, 24, col_rgb(C_DIM), GT_ELLIPSIS);
+		gx_icon(ic, x, ty + 30, 20, 2.4f, col_rgb(icc));
+		text(f, sub, x + ix, ty + 28, w - ix, 24, col_rgb(tc), GT_WRAP | GT_LINES(2) | GT_ELLIPSIS);
 	} else {
 		text(F_T22B, tr(t), x, y + 2, w, h - 2, col_rgb(C_TEXT), GT_ELLIPSIS);
 	}
 }
 
-static void sblock(int id, float y, enum str_id t, const WCHAR *val, bool mid) {
-	float vw = tw(F_D22, val, GT_TNUM), r = sec_x + sec_w - 24;
-	line(y);
-	text(F_T22B, tr(t), sec_x + 24, y + 2, sec_w - 64 - vw, 28, col_rgb(C_TEXT), GT_ELLIPSIS);
-	text(F_D22, val, r - vw, y + 2, 0, 28, col_rgb(C_TEXT), GT_TNUM);
-	slider(id, sec_x + 24, y + 24, sec_w - 48, mid);
+static void label(float y, float h, enum str_id t, const WCHAR *sub, float right) {
+	label_ic(y, h, t, sub, right, IC_COUNT, C_DIM, C_DIM);
 }
 
-static void srow(int id, float y, enum str_id t, const WCHAR *sub, const WCHAR *val) {
-	text(F_D22, val, 1216 - tw(F_D22, val, GT_TNUM), y + 2, 0, 70, col_rgb(C_TEXT), GT_TNUM);
-	slider(id, 808, y + 9, 320, false);
-	label(y, 72, t, sub, 808);
+static void swrow(int id, float y, float h, enum str_id t, const WCHAR *sub, bool on) {
+	sw(id, SW_X, ctl(y, h), on);
+	label(y, h, t, sub, SW_X);
 }
 
-static float hdr_close(void) {
-	return 1232 - btn(W_CLOSE, &b_head, 1232, 24, IC_CLOSE, 2.4f, tr(S_P_CLOSE), true) - 16;
+static void srow(int id, float y, float h, enum str_id t, const WCHAR *sub, const WCHAR *val, bool mid) {
+	text(F_D22, val, CR - tw(F_D22, val, GT_TNUM), y + 2, 0, h - 2, col_rgb(C_TEXT), GT_TNUM);
+	slider(id, SL_X, ctl(y, h), SL_W, mid);
+	label(y, h, t, sub, SL_X);
+}
+
+static void fade_band(float y, bool top) {
+	struct gx_stop g[2];
+	g[0] = (struct gx_stop){ 0, col_rgba(C_CARD, top ? 1 : 0) };
+	g[1] = (struct gx_stop){ 1, col_rgba(C_CARD, top ? 0 : 1) };
+	gx_grad_rrect(384, y, 848, 32, 0, 0, y, 0, y + 32, g, 2);
+}
+
+static void content(bool on) {
+	if (on) {
+		gx_clip_push(336, CLIP_Y, PW - 336, PH - CLIP_Y);
+		inner = true;
+		bottom = 0;
+		gx_transform(1, 0, -scroll);
+		return;
+	}
+	gx_transform(1, 0, 0);
+	gx_clip_pop();
+	inner = false;
+	smax = fmaxf(0, bottom + GAP - PH);
+	if (scroll > smax) {
+		scroll = smax;
+		dirty = true;
+	}
+	if (smax <= 0) return;
+	if (scroll > 0) {
+		fade_band(CLIP_Y, true);
+	}
+	if (scroll < smax) {
+		fade_band(PH - 32, false);
+	}
+	gx_fill_rrect(1244, TOP, 8, PH - TOP - GAP, 4, wa(0.06f));
+	gx_fill_rrect(1244, TOP + (PH - TOP - GAP) * scroll / (smax + PH), 8, (PH - TOP - GAP) * PH / (smax + PH), 4, wa(0.32f));
+}
+
+static void hdr_close(void) {
+	btn(W_CLOSE, &b_head, HDR_CLOSE, 24, 64, IC_CLOSE, 2.4f, NULL);
 }
 
 static void hdr_title(enum str_id t, float r) {
 	float l = 384;
 	if (page == PG_COLOR) {
-		l += btn(W_BACK, &b_back, l, 24, IC_CHEVRON_LEFT, 2.4f, tr(S_P_WATCH), false) + 16;
+		btn(W_BACK, &b_back, l, 24, 200, IC_CHEVRON_LEFT, 2.4f, tr(S_P_WATCH));
+		l += 216;
 	}
 	text(F_D32, tr(t), l, 24, r - l, 64, col_rgb(C_TEXT), GT_ELLIPSIS);
 }
 
 static void chrome(void) {
-	static const enum gx_icon ic[4] = { IC_SLIDERS, IC_WATCH, IC_BELL, IC_BATTERY };
-	static const enum str_id nm[4] = { S_P_GENERAL, S_P_WATCH, S_P_NOTIFICATIONS, S_P_BATTERY };
+	static const enum gx_icon ic[PG_NAV] = { IC_SLIDERS, IC_WATCH, IC_CARDS, IC_BELL, IC_BATTERY };
+	static const enum str_id nm[PG_NAV] = { S_P_GENERAL, S_P_WATCH, S_P_CARDS, S_P_NOTIFICATIONS, S_P_ALERTS };
 	int cur = page == PG_COLOR ? PG_WATCH : page, i;
 	float y;
 	bool on;
-	gx_fill_rrect(0, 0, PW, PH, 24, col_rgba(C_CARD, 0.95f));
-	gx_stroke_rrect(0, 0, PW, PH, 24, 2, wa(0.07f));
+	gx_fill_rrect(0, 0, PW, PH, 24, col_rgb(C_CARD));
 	gx_clip_push(0, 0, 336, PH);
 	gx_fill_rrect(0, 0, 360, PH, 24, wa(0.04f));
 	gx_clip_pop();
@@ -439,7 +584,7 @@ static void chrome(void) {
 	gx_icon(IC_GHOST, 36, 44, 32, 2, col_accent());
 	text(F_D28, tr(S_APP_NAME), 92, 32, 220, 32, col_rgb(C_TEXT), GT_ELLIPSIS);
 	text(F_T20, tr(S_CONFIGURATION), 92, 64, 220, 24, col_rgb(C_DIM), GT_ELLIPSIS);
-	for (i = 0; i < 4; i++) {
+	for (i = 0; i < PG_NAV; i++) {
 		y = 120 + i * 80;
 		on = i == cur;
 		gx_fill_rrect(24, y, 288, 72, 16, wa(on ? 0.12f : 0.06f * st(W_NAV + i)));
@@ -447,103 +592,124 @@ static void chrome(void) {
 			gx_fill_rrect(24, y + 20, 6, 32, 3, col_accent());
 		}
 		gx_icon(ic[i], 48, y + 22, 28, 2.2f, col_rgb(on ? C_TEXT : C_DIM));
-		text(on ? F_T22B : F_T22, tr(nm[i]), 92, y, 204, 72, col_rgb(on ? C_TEXT : C_SOFT), GT_ELLIPSIS);
+		wtext(on ? F_T22B : F_T22, tr(nm[i]), 92, y, 204, 72, col_rgb(on ? C_TEXT : C_SOFT), 0);
 		hit(W_NAV + i, 24, y, 288, 72);
 	}
 }
 
-static void lang_btn(float x, float y) {
-	field(W_LANG, x, y, 384, dd);
-	gx_icon(IC_GLOBE, x + 20, y + 16, 24, 2.2f, col_rgb(C_SOFT));
-	text(F_T22B, lang_native_name(g_cfg.lang), x + 56, y, 276, 56, col_rgb(C_TEXT), GT_ELLIPSIS);
-	gx_icon(dd ? IC_CHEVRON_UP : IC_CHEVRON_DOWN, x + 344, y + 16, 24, 2.6f, dd ? col_accent() : col_rgb(C_SOFT));
+static void modal(float x, float y, float w, float h, enum str_id t) {
+	hit(W_SCRIM, 0, 0, PW, PH);
+	gx_fill_rrect(0, 0, PW, PH, 24, col_rgba(0x0A0B0E, 0.6f));
+	gx_shadow_rrect(x, y, w, h, 24, 48, 24, col_rgba(0, 0.55f));
+	gx_fill_rrect(x, y, w, h, 24, col_rgb(0x1E2128));
+	gx_stroke_rrect(x, y, w, h, 24, 2, wa(0.08f));
+	hit(W_NONE, x, y, w, h);
+	text(F_D28, tr(t), x + 24, y + 24, w - 128, 56, col_rgb(C_TEXT), GT_ELLIPSIS);
+	gx_fill_rrect(x + w - 80, y + 24, 56, 56, 16, wa(0.1f + 0.06f * st(W_KP_CLOSE)));
+	gx_icon(IC_CLOSE, x + w - 64, y + 40, 24, 2.4f, col_rgb(C_TEXT));
+	hit(W_KP_CLOSE, x + w - 80, y + 24, 56, 56);
 }
 
-static void dropdown(float x, float y) {
-	float h = LANG_COUNT * 68 + 12, oy;
+static void lang_name(int l, float x, float y, float w, float h, struct gx_color c, struct gx_color sub) {
+	const WCHAR *s = lang_native_name(l), *p = wcsstr(s, L" (");
+	WCHAR a[48];
+	float n;
+	if (!p) {
+		text(F_T22B, s, x, y, w, h, c, GT_ELLIPSIS);
+		return;
+	}
+	swprintf(a, ARRAYSIZE(a), L"%.*ls", (int)(p - s), s);
+	n = tw(F_T22B, a, 0);
+	text(F_T22B, a, x, y, fminf(n, w) + 1, h, c, GT_ELLIPSIS);
+	text(F_T18, p, x + n, y + gx_baseline(fnt[F_T22B]) - gx_baseline(fnt[F_T18]), w - n, h, sub, GT_ELLIPSIS);
+}
+
+static void lang_btn(float x, float y) {
+	field(W_LANG, x, y, 400, dd);
+	gx_icon(IC_GLOBE, x + 20, y + 16, 24, 2.2f, col_rgb(C_SOFT));
+	lang_name(g_cfg.lang, x + 56, y, 296, 56, col_rgb(C_TEXT), col_rgb(C_SOFT));
+	gx_icon(IC_CHEVRON_RIGHT, x + 360, y + 16, 24, 2.6f, col_rgb(C_SOFT));
+}
+
+static void lang_modal(void) {
+	int rows = (LANG_COUNT + LANG_COLS - 1) / LANG_COLS, i;
+	float w = LANG_COLS * (LANG_W + 12) - 12 + 48, h = 104 + rows * 72.0f + 16, x = (PW - w) / 2, y = (PH - h) / 2, cx, cy;
 	bool on;
-	int i;
-	hit(W_SCRIM, 0, 0, PW, PH);
-	gx_shadow_rrect(x, y, 384, h, 16, 48, 24, (struct gx_color){ 0, 0, 0, 0.55f });
-	gx_fill_rrect(x - 2, y - 2, 388, h + 4, 18, wa(0.12f));
-	gx_fill_rrect(x, y, 384, h, 16, col_rgb(0x24272E));
+	modal(x, y, w, h, S_G_LANGUAGE);
 	for (i = 0; i < LANG_COUNT; i++) {
-		oy = y + 8 + i * 68;
+		cx = x + 24 + i % LANG_COLS * (LANG_W + 12);
+		cy = y + 104 + i / LANG_COLS * 72.0f;
 		on = i == g_cfg.lang;
-		gx_fill_rrect(x + 8, oy, 368, 64, 12, wa(on ? 0.1f : 0.06f * st(W_LANG_OPT + i)));
+		gx_fill_rrect(cx, cy, LANG_W, 64, 12, on ? col_accent_soft() : wa(0.05f + 0.06f * st(W_LANG_OPT + i)));
 		if (on) {
-			gx_icon(IC_CHECK, x + 24, oy + 20, 24, 3, col_accent());
+			gx_stroke_rrect(cx, cy, LANG_W, 64, 12, 2, col_accent_mid());
+			gx_icon(IC_CHECK, cx + LANG_W - 44, cy + 20, 24, 3, col_accent());
 		}
-		text(on ? F_T22B : F_T22, lang_native_name(i), x + 64, oy, 296, 64, col_rgb(on ? C_TEXT : C_SOFT), GT_ELLIPSIS);
-		hit(W_LANG_OPT + i, x + 8, oy, 368, 64);
+		lang_name(i, cx + 20, cy, LANG_W - 76, 64, col_rgb(on ? C_TEXT : C_SOFT), col_rgb(C_DIM));
+		hit(W_LANG_OPT + i, cx, cy, LANG_W, 64);
 	}
 }
 
 static void pg_general(void) {
-	float y, vw, qx;
+	float y, vw, qw;
 	WCHAR version[48];
 	swprintf(version, ARRAYSIZE(version), L"Ghostlay %hs%hs", VERSION_PREFIX, VERSION);
-	hdr_title(S_P_GENERAL, hdr_close());
-	y = sec(384, 112, 848, 144, S_G_PREFERENCES);
+	hdr_title(S_P_GENERAL, HDR_CLOSE - 16);
+	hdr_close();
+	content(true);
+	y = sec(384, TOP, 848, 2 * RH, S_G_PREFERENCES, 0);
+	lang_btn(CR - 400, ctl(y, RH));
+	label(y, RH, S_G_LANGUAGE, tr(S_G_LANGUAGE_SUB), CR - 400);
+	swrow(W_AUTOLAUNCH, y + RH, RH, S_G_AUTOLAUNCH, tr(S_G_AUTOLAUNCH_SUB), g_cfg.autolaunch);
+	y = sec(384, y + 2 * RH + 8 + GAP, 848, R1 + RH, S_G_ABOUT, 0);
 	vw = tw(F_D22, version, GT_TNUM);
-	lang_btn(832, y + 9);
-	label(y, 72, S_G_LANGUAGE, tr(S_G_LANGUAGE_SUB), 832);
-	sw(W_AUTOLAUNCH, 1128, y + 81, g_cfg.autolaunch);
-	label(y + 72, 72, S_G_AUTOLAUNCH, tr(S_G_AUTOLAUNCH_SUB), 1128);
-	y = sec(384, 344, 848, 144, S_G_ABOUT);
-	text(F_D22, version, 1216 - vw, y + 2, 0, 70, col_rgb(C_SOFT), GT_TNUM);
-	label(y, 72, S_G_VERSION, NULL, 1216 - vw);
-	qx = 1216 - btn(W_QUIT, &b_quit, 1216, y + 81, IC_POWER, 2.4f, tr(S_G_QUIT), true);
-	label(y + 72, 72, S_G_QUIT_SECTION, tr(S_G_QUIT_SUB), qx);
-	if (dd) {
-		dropdown(832, 240);
-	}
+	text(F_D22, version, CR - vw, y + 2, 0, R1 - 2, col_rgb(C_SOFT), GT_TNUM);
+	label(y, R1, S_G_VERSION, NULL, CR - 320);
+	qw = fit(&b_quit, tr(S_G_QUIT), 280, 420);
+	btn(W_QUIT, &b_quit, CR - qw, ctl(y + R1, RH), qw, IC_POWER, 2.4f, tr(S_G_QUIT));
+	label(y + R1, RH, S_G_QUIT_SECTION, tr(S_G_QUIT_SUB), CR - qw);
 }
 
-static float choose(float r, float y) {
-	const WCHAR *s = tr(S_WP_CHOOSE);
-	float t = tw(F_T22B, s, 0), w = fmaxf(184, t + 100), x = r - w;
-	gx_fill_rrect(x, y, w, 56, 12, wa(0.1f + 0.06f * st(W_CHOOSE)));
+static void choose(float x, float y) {
+	gx_fill_rrect(x, y, 248, 56, 12, wa(0.1f + 0.06f * st(W_CHOOSE)));
 	gx_icon(IC_PALETTE, x + 20, y + 16, 24, 2.2f, col_rgb(C_TEXT));
-	text(F_T22B, s, x + 54, y, 0, 56, col_rgb(C_TEXT), 0);
-	gx_icon(IC_CHEVRON_RIGHT, x + w - 36, y + 18, 20, 2.6f, col_rgb(C_DIM));
-	hit(W_CHOOSE, x, y, w, 56);
-	return x;
+	text(F_T22B, tr(S_WP_CHOOSE), x + 54, y, 150, 56, col_rgb(C_TEXT), GT_ELLIPSIS);
+	gx_icon(IC_CHEVRON_RIGHT, x + 212, y + 18, 20, 2.6f, col_rgb(C_DIM));
+	hit(W_CHOOSE, x, y, 248, 56);
 }
 
 static void pg_watch(void) {
 	WCHAR b[64], tb[24], hx[8];
 	SYSTEMTIME t;
-	float y, hw, hx0;
+	float y;
 	int k;
-	hdr_title(S_P_WATCH, hdr_close());
-	y = sec(384, 112, 848, 216, S_WP_PLACEMENT);
-	btn(W_WATCH_RESET, &b_ghost, 1224, 112, IC_RESET, 2.2f, tr(S_NP_RESET_POS), true);
-	seg(W_WRIST, y + 9, tr(S_W_LEFT), tr(S_W_RIGHT), g_cfg.wrist);
-	label(y, 72, S_WP_WRIST, tr(S_WP_WRIST_SUB), 928);
+	hdr_title(S_P_WATCH, HDR_CLOSE - 16);
+	hdr_close();
+	content(true);
+	y = rsec(TOP, 3 * RH, S_WP_PLACEMENT, W_WATCH_RESET, changed_from(W_WATCH_RESET));
+	seg(W_WRIST, ctl(y, RH), tr(S_WP_LEFT), tr(S_WP_RIGHT), g_cfg.wrist);
+	label(y, RH, S_WP_WRIST, tr(S_WP_WRIST_SUB), SEG_X);
 	fmt_num(b, 64, g_cfg.watch_size, 0, L"%");
-	srow(W_SIZE, y + 72, S_WP_SIZE, tr(S_WP_SIZE_SUB), b);
+	srow(W_SIZE, y + RH, RH, S_WP_SIZE, tr(S_WP_SIZE_SUB), b, false);
 	fmt_num(b, 64, g_cfg.watch_angle, 0, L"°");
-	srow(W_ANGLE, y + 144, S_WP_ANGLE, tr(S_WP_ANGLE_SUB), b);
-	y = sec(384, 416, 848, 288, S_WP_DISPLAY);
-	seg(W_CLOCK, y + 9, L"12 h", L"24 h", g_cfg.clock24);
+	srow(W_ANGLE, y + 2 * RH, RH, S_WP_ANGLE, tr(S_WP_ANGLE_SUB), b, false);
+	y = rsec(y + 3 * RH + 8 + GAP, 4 * RH, S_WP_DISPLAY, W_DISPLAY_RESET, changed_from(W_DISPLAY_RESET));
+	seg(W_CLOCK, ctl(y, RH), L"12 h", L"24 h", g_cfg.clock24);
 	now_time(&t);
 	k = fmt_time(tb, 24, &t, g_cfg.clock24);
 	if (!g_cfg.clock24) {
 		swprintf(tb + k, 24 - k, L" %ls", fmt_ampm(&t));
 	}
 	swprintf(b, 64, tr(S_WP_PREVIEW), tb);
-	label(y, 72, S_WP_TIME_FORMAT, b, 928);
+	label(y, RH, S_WP_TIME_FORMAT, b, SEG_X);
 	col_format(hx);
-	hw = tw(F_D22, hx, GT_TNUM);
-	hx0 = choose(1216, y + 81) - 16 - hw;
-	text(F_D22, hx, hx0, y + 74, 0, 70, col_rgb(C_TEXT), GT_TNUM);
-	swatch(hx0 - 52, y + 89, 40, 40, 8, g_cfg.accent);
-	label(y + 72, 72, S_WP_ACCENT, tr(S_WP_ACCENT_SUB), hx0 - 52);
+	choose(CR - 248, ctl(y + RH, RH));
+	text(F_D22, hx, CR - 264 - tw(F_D22, hx, GT_TNUM), y + RH + 2, 0, RH - 2, col_rgb(C_TEXT), GT_TNUM);
+	swatch(SL_X, y + RH + (RH - 40) / 2 + 1, 40, 40, 8, g_cfg.accent);
+	label(y + RH, RH, S_WP_ACCENT, tr(S_WP_ACCENT_SUB), SL_X);
 	fmt_num(b, 64, g_cfg.watch_opacity, 0, L"%");
-	srow(W_OPACITY, y + 144, S_WP_OPACITY, tr(S_WP_OPACITY_SUB), b);
-	sw(W_MEDIA, 1128, y + 225, g_cfg.media);
-	label(y + 216, 72, S_WP_MEDIA, tr(S_WP_MEDIA_SUB), 1128);
+	srow(W_OPACITY, y + 2 * RH, RH, S_WP_OPACITY, tr(S_WP_OPACITY_SUB), b, false);
+	swrow(W_MEDIA, y + 3 * RH, RH, S_WP_MEDIA, tr(S_WP_MEDIA_SUB), g_cfg.media);
 }
 
 static void preview(float x, float y) {
@@ -553,12 +719,10 @@ static void preview(float x, float y) {
 	now_time(&t);
 	fmt_time(b, 16, &t, g_cfg.clock24);
 	c = wcschr(b, L':');
-	if (c) {
-		*c = 0;
-	}
+	*c = 0;
 	w = text(F_D52, b, x, y, 0, 56, col_rgb(C_TEXT), GT_TNUM);
 	w += text(F_D52, L":", x + w, y, 0, 56, col_accent(), GT_TNUM);
-	w += text(F_D52, c ? c + 1 : L"", x + w, y, 0, 56, col_rgb(C_TEXT), GT_TNUM);
+	w += text(F_D52, c + 1, x + w, y, 0, 56, col_rgb(C_TEXT), GT_TNUM);
 	if (!g_cfg.clock24) {
 		text(F_D24, fmt_ampm(&t), x + w + 8, y + 23.5f, 0, 32, col_rgb(C_SOFT), 0);
 	}
@@ -577,13 +741,19 @@ static void pg_color(void) {
 	struct gx_stop gs[2];
 	float y, a, tx, ty, vw, contrast, cx, cy;
 	int i, k;
-	hdr_title(S_WP_ACCENT, hdr_close());
-	y = sec(384, 112, 392, 452, S_C_WHEEL);
+	bool on = changed_from(W_COLOR_RESET);
+	gx_opacity(on ? 1 : 0.4f);
+	a = hdr_btn(on ? W_COLOR_RESET : W_NONE, &b_head, IC_RESET, 2.4f, tr(S_C_RESET));
+	gx_opacity(1);
+	hdr_title(S_WP_ACCENT, a - 16);
+	hdr_close();
+	content(true);
+	y = sec(384, TOP, 392, 452, S_C_WHEEL, 0);
 	a = ch * DEG;
-	tx = 580 + sinf(a) * cs * 160;
-	ty = 352 - cosf(a) * cs * 160;
+	tx = 580 + sinf(a) * cs * (WHEEL / 2);
+	ty = 352 - cosf(a) * cs * (WHEEL / 2);
 	line(y);
-	gx_fill_circle(580, 352, 162, wa(0.12f));
+	gx_fill_circle(580, 352, WHEEL / 2 + 2, wa(0.12f));
 	if (wheel_ok) {
 		gx_bmp_draw(wheel, 420, 192, WHEEL, WHEEL, 0);
 	}
@@ -606,28 +776,27 @@ static void pg_color(void) {
 	thumb(W_BRIGHT, 408 + cv * 344, y + 58);
 	hit(W_BRIGHT, 380, y + 30, 400, 56);
 	contrast = (col_luma(g_cfg.accent) + 0.05f) / (col_luma(C_CARD) + 0.05f);
-	y = sec(800, 112, 432, 274, S_C_SELECTED);
-	if (contrast >= 3) {
-		status(1216, 112, IC_CHECK_CIRCLE, OK_I, F_T20B, tr(S_C_READABLE), OK_T, NULL);
-	} else {
-		status(1216, 112, IC_WARNING, C_WARN, F_T20B, tr(S_C_LOW_CONTRAST), C_WARN, NULL);
-	}
+	y = sec(800, TOP, 432, 304, S_C_SELECTED, 0);
 	line(y);
 	swatch(824, y + 18, 96, 168, 16, g_cfg.accent);
 	gx_fill_rrect(936, y + 18, 272, 168, 16, col_rgb(C_CARD));
 	gx_stroke_rrect(936, y + 18, 272, 168, 16, 2, wa(0.07f));
 	preview(952, y + 30);
-	y += 202;
+	if (contrast >= 3) {
+		status(1208, y + 178, 384, IC_CHECK_CIRCLE, OK_I, tr(S_C_READABLE), OK_T, NULL);
+	} else {
+		status(1208, y + 178, 384, IC_WARNING, C_WARN, tr(S_C_LOW_CONTRAST), C_WARN, NULL);
+	}
+	y += 232;
 	col_format(hx);
-	field(W_HTML, 1000, y + 9, 216, kp == KP_HTML);
-	gx_fill_rrect(1012, y + 21, 32, 32, 8, col_accent());
-	text(F_D24, hx, 1056, y + 9, 0, 56, col_rgb(C_TEXT), GT_TNUM);
-	gx_icon(IC_PENCIL, 1176, y + 25, 24, 2.2f, col_rgb(C_SOFT));
+	field(W_HTML, 1000, ctl(y, 72), 216, kp == KP_HTML);
+	gx_fill_rrect(1012, ctl(y, 72) + 12, 32, 32, 8, col_accent());
+	text(F_D24, hx, 1056, ctl(y, 72), 0, 56, col_rgb(C_TEXT), GT_TNUM);
+	gx_icon(IC_PENCIL, 1176, ctl(y, 72) + 16, 24, 2.2f, col_rgb(C_SOFT));
 	label(y, 72, S_C_HTML, NULL, 1000);
-	y = sec(800, 474, 432, 90, S_C_PRESETS);
-	btn(W_COLOR_RESET, &b_ghost, 1224, 474, IC_RESET, 2.2f, tr(S_C_RESET), true);
+	y = sec(800, TOP + 304 + 64 + GAP, 432, 90, S_C_PRESETS, 0);
 	line(y);
-	for (i = 0; i < 6; i++) {
+	for (i = 0; i < PRESETS; i++) {
 		cx = 852 + i * 64;
 		cy = y + 46;
 		k = st(W_PRESET + i);
@@ -644,36 +813,33 @@ static void pg_color(void) {
 	}
 }
 
-static void udp_line(float r, float y) {
+static void udp_line(float y) {
 	WCHAR a[128], ex[32];
 	switch (g_cfg.notif_on ? udp.state : UDP_OFF) {
 	case UDP_LISTENING:
 		swprintf(ex, 32, L"127.0.0.1:%d", udp.port);
-		status(r, y, IC_CHECK_CIRCLE, OK_I, F_T20B, tr(S_NP_LISTENING), OK_T, ex);
+		status(CR, y, 440, IC_CHECK_CIRCLE, OK_I, tr(S_NP_LISTENING), OK_T, ex);
 		break;
 	case UDP_IN_USE:
 		swprintf(a, ARRAYSIZE(a), tr(S_NP_PORT_IN_USE), udp.owner);
-		status(r, y, IC_WARNING, C_WARN, F_T20B, udp.owner[0] ? a : tr(S_NP_UDP_ERROR), C_WARN, NULL);
+		status(CR, y, 440, IC_WARNING, C_WARN, udp.owner[0] ? a : tr(S_NP_UDP_ERROR), C_WARN, NULL);
 		break;
 	case UDP_ERROR:
-		status(r, y, IC_ALERT, C_CRIT, F_T20B, tr(S_NP_UDP_ERROR), C_CRIT_T, NULL);
+		status(CR, y, 440, IC_ALERT, C_CRIT, tr(S_NP_UDP_ERROR), C_CRIT_T, NULL);
 		break;
 	case UDP_STARTING:
-		status(r, y, IC_INFO, C_DIM, F_T20B, tr(S_NP_STARTING), C_DIM, NULL);
+		status(CR, y, 440, IC_INFO, C_DIM, tr(S_NP_STARTING), C_DIM, NULL);
 		break;
 	default:
-		status(r, y, IC_INFO, C_DIM, F_T20B, tr(S_NP_UDP_OFF), C_DIM, NULL);
+		status(CR, y, 440, IC_INFO, C_DIM, tr(S_NP_UDP_OFF), C_DIM, NULL);
 		break;
 	}
 }
 
-static void discord_line(float y) {
-	float x = sec_x + 24, ty = y + 7;
+static void discord_line(float y, float h) {
 	const WCHAR *s = tr(S_NP_DISCORD_SUB);
 	enum gx_icon ic = IC_COUNT;
 	uint32_t icc = C_DIM, tc = C_DIM;
-	line(y);
-	text(F_T22B, tr(S_NP_DISCORD), x, ty, 1112 - x, 28, col_rgb(C_TEXT), GT_ELLIPSIS);
 	switch (g_cfg.notif_on ? wn : WN_OFF) {
 	case WN_STARTING:
 		ic = IC_INFO;
@@ -697,58 +863,74 @@ static void discord_line(float y) {
 		s = tr(S_NP_DISCORD_UNAVAILABLE);
 		break;
 	}
-	if (ic < IC_COUNT) {
-		gx_icon(ic, x, ty + 30, 20, 2.4f, col_rgb(icc));
-		x += 28;
-	}
-	text(ic < IC_COUNT ? F_T20B : F_T20, s, x, ty + 28, 1112 - x, 24, col_rgb(tc), GT_ELLIPSIS);
+	label_ic(y, h, S_NP_DISCORD_SHOW, s, SW_X, ic, icc, tc);
+}
+
+static float shared_note(float y) {
+	gx_fill_rrect(384, y, 848, 48, 12, col_accent_soft());
+	gx_icon(IC_INFO, 404, y + 13, 22, 2.2f, col_accent());
+	wtext(F_T20, tr(S_CP_SHARED), 438, y, 774, 48, col_rgb(C_TEXT), 0);
+	return y + 48 + GAP;
+}
+
+static void pg_cards(void) {
+	WCHAR b[32];
+	float y;
+	hdr_title(S_P_CARDS, HDR_CLOSE - 16);
+	hdr_close();
+	content(true);
+	y = rsec(shared_note(TOP), 4 * R1, S_CP_POSITION, W_POS_RESET, changed_from(W_POS_RESET));
+	fmt_num(b, 32, g_cfg.notif_dist, 2, L"m");
+	srow(W_DIST, y, R1, S_CP_DISTANCE, NULL, b, false);
+	fmt_num(b, 32, g_cfg.notif_angle, 0, L"°");
+	srow(W_HEIGHT, y + R1, R1, S_CP_HEIGHT, NULL, b, false);
+	fmt_num(b, 32, roundf(g_cfg.notif_hoff * 100), 0, L"cm");
+	srow(W_HOFF, y + 2 * R1, R1, S_CP_HOFF, NULL, b, true);
+	fmt_num(b, 32, g_cfg.notif_size, 0, L"%");
+	srow(W_NSIZE, y + 3 * R1, R1, S_CP_SIZE, NULL, b, false);
+	y = rsec(y + 4 * R1 + 8 + GAP, 2 * R1, S_CP_DURATION, W_DUR_RESET, changed_from(W_DUR_RESET));
+	fmt_num(b, 32, g_cfg.dur_min, 0, L"s");
+	stepper(W_MIN_DEC, ctl(y, R1), b, CR_DUR_MIN);
+	label(y, R1, S_CP_MIN, NULL, CR - 200);
+	fmt_num(b, 32, g_cfg.dur_max, 0, L"s");
+	stepper(W_MAX_DEC, ctl(y + R1, R1), b, CR_DUR_MAX);
+	label(y + R1, R1, S_CP_MAX, NULL, CR - 200);
 }
 
 static void pg_notif(void) {
 	WCHAR b[32];
-	float r = hdr_close(), y, px;
-	bool off = !g_cfg.notif_on;
+	float y, hx;
+	bool off = !g_cfg.notif_on, def = g_cfg.udp_port == DEFAULT_PORT;
 	dim(off);
-	r -= btn(W_TEST_NOTIF, &b_hacc, r, 24, IC_BELL, 2.4f, tr(S_NP_SEND_TEST), true) + 16;
+	hx = hdr_btn(W_TEST_NOTIF, &b_hacc, IC_BELL, 2.4f, tr(S_NP_SEND_TEST));
 	dim(false);
-	hdr_title(S_P_NOTIFICATIONS, r - 104);
-	sw(W_NOTIFS, 400 + fminf(tw(F_D32, tr(S_P_NOTIFICATIONS), 0), r - 488), 28, g_cfg.notif_on);
+	hdr_title(S_P_NOTIFICATIONS, hx - 16);
+	hdr_close();
+	content(true);
+	y = sec(384, TOP, 848, RH, -1, 0);
+	swrow(W_NOTIFS, y, RH, S_NP_SHOW, tr(S_NP_SHOW_SUB), g_cfg.notif_on);
 	dim(off);
-	y = sec(384, 112, 412, 320, S_NP_POSITION);
-	btn(W_POS_RESET, &b_ghost, 788, 112, IC_RESET, 2.2f, tr(S_NP_RESET_POS), true);
-	fmt_num(b, 32, g_cfg.notif_dist, 2, L"m");
-	sblock(W_DIST, y, S_NP_DISTANCE, b, false);
-	fmt_num(b, 32, g_cfg.notif_angle, 0, L"°");
-	sblock(W_HEIGHT, y + 80, S_NP_HEIGHT, b, false);
-	fmt_num(b, 32, roundf(g_cfg.notif_hoff * 100), 0, L"cm");
-	sblock(W_HOFF, y + 160, S_NP_HOFF, b, true);
-	fmt_num(b, 32, g_cfg.notif_size, 0, L"%");
-	sblock(W_NSIZE, y + 240, S_NP_SIZE, b, false);
-	y = sec(820, 112, 412, 320, S_NP_DURATION_SOUND);
-	fmt_num(b, 32, g_cfg.dur_min, 0, L"s");
-	stepper(W_MIN_DEC, y + 13, b);
-	label(y, 80, S_NP_MIN, NULL, 1016);
-	fmt_num(b, 32, g_cfg.dur_max, 0, L"s");
-	stepper(W_MAX_DEC, y + 93, b);
-	label(y + 80, 80, S_NP_MAX, NULL, 1016);
-	sw(W_NSOUND, 1128, y + 173, g_cfg.notif_sound);
-	label(y + 160, 80, S_NP_NOTIF_SOUND, NULL, 1128);
+	y = rsec(y + RH + GAP, 2 * R1, S_BEHAVIOR, W_NBEH_RESET, changed_from(W_NBEH_RESET));
+	swrow(W_NSOUND, y, R1, S_NP_NOTIF_SOUND, NULL, g_cfg.notif_sound);
+	dim(off || !g_cfg.notif_sound);
 	fmt_num(b, 32, g_cfg.notif_volume, 0, L"%");
-	text(F_D22, b, 1216 - tw(F_D22, b, GT_TNUM), y + 242, 0, 78, col_rgb(C_TEXT), GT_TNUM);
-	slider(W_VOLUME, 960, y + 253, 168, false);
-	label(y + 240, 80, S_NP_VOLUME, NULL, 960);
-	y = sec(384, 520, 848, 192, S_NP_EXTERNAL);
-	udp_line(1216, 520);
-	sw(W_UDP, 1128, y + 5, g_cfg.udp_on);
-	label(y, 64, S_NP_RECEIVE, tr(S_NP_RECEIVE_SUB), 1128);
-	px = 1216 - btn(W_PORT_DEFAULT, &b_small, 1216, y + 69, IC_RESET, 2.2f, tr(S_G_DEFAULT), true) - 176;
+	srow(W_VOLUME, y + R1, R1, S_VOLUME, NULL, b, false);
+	dim(off);
+	y = sec(384, y + 2 * R1 + 8 + GAP, 848, RH, S_NP_DISCORD, 0);
+	sw(W_DISCORD, SW_X, ctl(y, RH), g_cfg.discord);
+	discord_line(y, RH);
+	y = sec(384, y + RH + 8 + GAP, 848, 2 * RH, S_NP_EXTERNAL, 440);
+	udp_line(y - 56);
+	swrow(W_UDP, y, RH, S_NP_RECEIVE, tr(S_NP_RECEIVE_SUB), g_cfg.udp_on);
+	dim(off || !g_cfg.udp_on);
+	gx_opacity(def && fade == 1 ? 0.4f : 1);
+	btn(def ? W_NONE : W_PORT_DEFAULT, &b_small, CR - 240, ctl(y + RH, RH), 240, IC_RESET, 2.2f, tr(S_DEFAULT));
+	gx_opacity(1);
 	swprintf(b, 32, L"%d", g_cfg.udp_port);
-	field(W_PORT, px, y + 69, 160, kp == KP_PORT);
-	text(F_D24, b, px + 20, y + 69, 0, 56, col_rgb(C_TEXT), GT_TNUM);
-	gx_icon(IC_PENCIL, px + 120, y + 85, 24, 2.2f, col_rgb(C_SOFT));
-	label(y + 64, 64, S_NP_PORT, tr(S_NP_PORT_SUB), px);
-	sw(W_DISCORD, 1128, y + 133, g_cfg.discord);
-	discord_line(y + 128);
+	field(W_PORT, CR - 416, ctl(y + RH, RH), 160, kp == KP_PORT);
+	text(F_D24, b, CR - 396, ctl(y + RH, RH), 0, 56, col_rgb(C_TEXT), GT_TNUM);
+	gx_icon(IC_PENCIL, CR - 296, ctl(y + RH, RH) + 16, 24, 2.2f, col_rgb(C_SOFT));
+	label(y + RH, RH, S_NP_PORT, tr(S_NP_PORT_SUB), CR - 416);
 	dim(false);
 }
 
@@ -776,101 +958,87 @@ static float chip(int i, float x, float y) {
 	WCHAR b[16];
 	bool crit = i == g_cfg.bat_ntiers - 1, one = g_cfg.bat_ntiers < 2, ed = kp == KP_TIER + i;
 	uint32_t c = crit ? C_CRIT : C_WARN;
-	float t, ew, w;
+	const float ew = 108, w = 152;
 	fmt_num(b, 16, g_cfg.bat_tiers[i], 0, L"%");
-	t = tw(F_D22, b, GT_TNUM);
-	ew = 48 + t;
-	w = ew + 56;
 	gx_fill_rrect(x, y, w, 56, 8, col_rgba(c, crit ? 0.12f : 0.1f));
 	gx_fill_rrect(x, y, ew, 56, 8, wa(0.06f * st(W_TIER + i)));
-	gx_fill_rrect(x + ew, y, 56, 56, 8, wa(one ? 0 : 0.06f * st(W_TIER_DEL + i)));
+	gx_fill_rrect(x + ew, y, w - ew, 56, 8, wa(one ? 0 : 0.06f * st(W_TIER_DEL + i)));
 	gx_stroke_rrect(x, y, w, 56, 8, ed ? 3 : 2, ed ? col_rgb(C_TEXT) : col_rgb(c));
-	gx_icon(crit ? IC_ALERT : IC_WARNING, x + 16, y + 18, 20, 2.4f, col_rgb(c));
-	text(F_D22, b, x + 44, y, 0, 56, col_rgb(C_TEXT), GT_TNUM);
-	gx_icon(IC_CLOSE, x + ew + 18, y + 18, 20, 2.4f, col_rgba(C_SOFT, one ? 0.3f : 1));
+	text(F_D22, b, x + 16, y, ew - 50, 56, col_rgb(C_TEXT), GT_TNUM | GT_ELLIPSIS);
+	gx_icon(IC_PENCIL, x + ew - 32, y + 19, 18, 2.2f, col_rgb(c));
+	gx_fill_rect(x + ew, y + 12, 2, 32, col_rgba(c, 0.4f));
+	gx_icon(IC_CLOSE, x + ew + 12, y + 18, 20, 2.4f, col_rgba(C_SOFT, one ? 0.3f : 1));
 	hit(W_TIER + i, x, y, ew, 56);
 	if (!one) {
-		hit(W_TIER_DEL + i, x + ew, y, 56, 56);
+		hit(W_TIER_DEL + i, x + ew, y, w - ew, 56);
 	}
 	return w;
 }
 
 static void add_btn(float x, float y) {
-	const WCHAR *s = tr(S_BP_ADD);
-	float t = tw(F_T22B, s, 0), w = t + 70;
-	bool compact = x + w > 1216;
-	w = compact ? 56 : w;
-	gx_fill_rrect(x, y, w, 56, 8, wa(0.06f * st(W_TIER_ADD)));
-	dashed(x, y, w, 56, 8, kp == KP_TIER + g_cfg.bat_ntiers ? col_accent() : wa(0.4f));
-	gx_icon(IC_PLUS, compact ? x + 17 : x + 20, y + 17, 22, 2.4f, col_rgb(C_SOFT));
-	if (!compact) {
-		text(F_T22B, s, x + 50, y, 0, 56, col_rgb(C_SOFT), 0);
-	}
-	hit(W_TIER_ADD, x, y, w, 56);
+	gx_fill_rrect(x, y, 56, 56, 8, wa(0.06f * st(W_TIER_ADD)));
+	dashed(x, y, 56, 56, 8, kp == KP_TIER + g_cfg.bat_ntiers ? col_accent() : wa(0.4f));
+	gx_icon(IC_PLUS, x + 17, y + 17, 22, 2.4f, col_rgb(C_SOFT));
+	hit(W_TIER_ADD, x, y, 56, 56);
 }
 
-static void legend(float x, float y, float w, enum gx_icon ic, uint32_t icc, enum str_id t, uint32_t tc, const WCHAR *sub) {
-	gx_icon(ic, x, y + 25, 24, 2.4f, col_rgb(icc));
-	text(F_T22B, tr(t), x + 36, y + 11, w - 36, 28, col_rgb(tc), GT_ELLIPSIS);
-	text(F_T20, sub, x + 36, y + 39, w - 36, 24, col_rgb(C_DIM), GT_ELLIPSIS);
+static void legend(float x, float y, float w, enum gx_icon ic, uint32_t icc, enum str_id t, uint32_t tc, enum str_id sub) {
+	float n = fminf(tw(F_T22B, tr(t), 0), w - 36), d;
+	gx_icon(ic, x, y + 16, 24, 2.4f, col_rgb(icc));
+	text(F_T22B, tr(t), x + 36, y + 1, n + 1, 54, col_rgb(tc), GT_ELLIPSIS);
+	d = tw(F_T20, L" \u00b7 ", GT_TRAIL);
+	text(F_T20, L" \u00b7", x + 36 + n, y + 2, 0, 54, col_rgb(C_DIM), 0);
+	text(F_T20, tr(sub), x + 36 + n + d, y + 2, w - 36 - n - d, 54, col_rgb(C_DIM), GT_ELLIPSIS);
 }
 
-static void pg_battery(void) {
-	static const enum gx_icon di[3] = { IC_HEADSET, IC_CONTROLLER, IC_TRACKER };
-	static const enum str_id dn[3] = { S_HEADSET, S_BP_CONTROLLERS, S_W_TRACKERS };
-	WCHAR pb[16], ab[64];
-	const WCHAR *s = tr(S_BP_NOTIFS_OFF);
-	float r = hdr_close(), y, x, cw, w[3], sum = 0;
-	bool off = !g_cfg.notif_on, on;
+static void pg_alerts(void) {
+	static const enum gx_icon di[DEV_TYPES][2] = { { IC_HEADSET, IC_COUNT }, { IC_CTRL_L, IC_CTRL_R }, { IC_TRACKER, IC_COUNT } };
+	static const enum str_id dn[DEV_TYPES] = { S_HEADSET, S_AP_CONTROLLERS, S_AP_TRACKERS };
+	WCHAR b[32];
+	float y, x, ix;
+	bool any = g_cfg.bat_alerts || g_cfg.bat_charge, on;
 	int i;
-	dim(off);
-	r -= btn(W_TEST_ALERT, &b_hacc, r, 24, IC_BATTERY, 2.2f, tr(S_BP_TEST), true) + 16;
+	dim(!any);
+	x = hdr_btn(W_TEST_ALERT, &b_hacc, IC_BATTERY, 2.2f, tr(S_AP_TEST));
 	dim(false);
-	hdr_title(S_P_BATTERY, r);
-	dim(off);
-	y = sec(384, 112, 848, 144, S_BP_ALERTS);
-	sw(W_ALERTS, 1128, y + 9, g_cfg.bat_alerts);
-	label(y, 72, S_P_BATTERY, tr(S_BP_ALERTS_SUB), 1128);
-	sw(W_BSOUND, 1128, y + 81, g_cfg.bat_sound);
-	label(y + 72, 72, S_BP_SOUND, tr(S_BP_SOUND_SUB), 1128);
+	hdr_title(S_P_ALERTS, x - 16);
+	hdr_close();
+	content(true);
+	y = sec(384, TOP, 848, 2 * RH, S_AP_TYPES, 0);
+	swrow(W_ALERTS, y, RH, S_N_LOW_BATTERY, tr(S_AP_ALERTS_SUB), g_cfg.bat_alerts);
+	swrow(W_CHARGE, y + RH, RH, S_AP_CHARGE, tr(S_AP_CHARGE_SUB), g_cfg.bat_charge);
+	dim(!any);
+	y = rsec(y + 2 * RH + 8 + GAP, 2 * RH + R1, S_BEHAVIOR, W_ABEH_RESET, changed_from(W_ABEH_RESET));
+	swrow(W_ASOUND, y, RH, S_AP_SOUND, tr(S_AP_SOUND_SUB), g_cfg.bat_sound);
+	dim(!any || !g_cfg.bat_sound);
+	fmt_num(b, 32, g_cfg.bat_volume, 0, L"%");
+	srow(W_AVOLUME, y + RH, R1, S_VOLUME, NULL, b, false);
+	dim(!any);
+	swrow(W_ADND, y + RH + R1, RH, S_AP_DND, tr(S_AP_DND_SUB), g_cfg.bat_dnd);
 	dim(false);
-	if (off) {
-		x = 1184 - tw(F_T20B, s, 0);
-		gx_icon(IC_BELL_OFF, x, 129, 22, 2.2f, col_rgb(C_SOFT));
-		text(F_T20B, s, x + 32, 112, 0, 56, col_rgb(C_SOFT), 0);
-	}
-	y = sec(384, 344, 848, 144, S_BP_THRESHOLDS);
-	status(1216, 344, IC_PENCIL, C_DIM, F_T20, tr(S_BP_THRESHOLDS_SUB), C_DIM, NULL);
+	y = rsec(y + 2 * RH + R1 + 8 + GAP, 72 + 56, S_AP_THRESHOLDS, W_TIER_RESET, changed_from(W_TIER_RESET));
 	line(y);
-	x = 408;
+	x = CX;
 	for (i = 0; i < g_cfg.bat_ntiers; i++) {
-		x += chip(i, x, y + 9) + 12;
+		x += chip(i, x, y + 8) + 8;
 	}
 	if (g_cfg.bat_ntiers < MAX_TIERS) {
-		add_btn(x, y + 9);
+		add_btn(x, y + 8);
 	}
 	y += 72;
 	line(y);
-	cw = (808 - 32) / 3.0f;
-	fmt_num(pb, 16, g_cfg.bat_tiers[0], 0, L"%");
-	swprintf(ab, 64, tr(S_BP_ABOVE), pb);
-	legend(408, y, cw, IC_CHECK_CIRCLE, C_SOFT, S_BP_NORMAL, C_TEXT, ab);
-	legend(424 + cw, y, cw, IC_WARNING, C_WARN, S_BP_WARNING, C_WARN, tr(S_BP_BELOW));
-	legend(440 + 2 * cw, y, cw, IC_ALERT, C_CRIT, S_BP_CRITICAL, C_CRIT_T, tr(S_BP_LOWEST));
-	dim(off);
-	y = sec(384, 576, 848, 72, S_BP_DEVICES);
-	line(y);
-	for (i = 0; i < 3; i++) {
-		w[i] = tw(F_T22B, tr(dn[i]), 0) + 136;
-		sum += w[i];
-	}
-	x = 408;
-	for (i = 0; i < 3; i++) {
+	legend(CX, y, 384, IC_WARNING, C_WARN, S_AP_WARNING, C_WARN, S_AP_BELOW);
+	legend(CX + 416, y, 384, IC_ALERT, C_CRIT, S_AP_CRITICAL, C_CRIT_T, S_AP_LOWEST);
+	dim(!any);
+	y = sec(384, y + 56 + 8 + GAP, 848, DEV_TYPES * R1, S_AP_DEVICES, 0);
+	for (i = 0; i < DEV_TYPES; i++) {
 		on = g_cfg.bat_devices & 1u << i;
-		gx_icon(di[i], x, y + 25, 24, 2.2f, col_rgb(on ? C_SOFT : C_DIM));
-		text(F_T22B, tr(dn[i]), x + 36, y + 2, 0, 70, col_rgb(on ? C_TEXT : C_SOFT), 0);
-		sw(W_DEV + i, x + w[i] - 88, y + 9, on);
-		x += w[i] + (808 - sum) / 2;
+		ix = SW_X - 48 - (di[i][1] < IC_COUNT ? 26 : 0);
+		line(y + i * R1);
+		gx_icon(di[i][0], ix, y + i * R1 + 21, 24, 2.2f, col_rgb(on ? C_SOFT : C_DIM));
+		gx_icon(di[i][1], ix + 26, y + i * R1 + 21, 24, 2.2f, col_rgb(on ? C_SOFT : C_DIM));
+		text(F_T22B, tr(dn[i]), CX, y + i * R1 + 2, SW_X - 64 - 26 - 16 - CX, R1 - 2, col_rgb(on ? C_TEXT : C_SOFT), GT_ELLIPSIS);
+		sw(W_DEV + i, SW_X, ctl(y + i * R1, R1), on);
 	}
 	dim(false);
 }
@@ -879,26 +1047,42 @@ static int kp_tier(void) {
 	return kp - KP_TIER;
 }
 
-static int kp_state(uint32_t *v) {
+static bool tier_taken(int v) {
 	int i;
+	for (i = 0; i < g_cfg.bat_ntiers; i++) {
+		if (i != kp_tier() && g_cfg.bat_tiers[i] == v) return true;
+	}
+	return false;
+}
+
+static int tier_default(const struct cfg *d) {
+	int v = d->bat_tiers[kp_tier()], i;
+	for (i = 0; i < MAX_TIERS && tier_taken(v); i++) {
+		v = d->bat_tiers[i];
+	}
+	return v;
+}
+
+static int kp_state(uint32_t *v) {
 	if (!kv[0]) return KS_EMPTY;
 	if (kp == KP_HTML) return col_parse(kv, v) ? KS_OK : KS_BAD;
 	*v = (uint32_t)wcstoul(kv, NULL, 10);
 	if (kp == KP_PORT) return *v >= 1024 && *v <= 65535 ? KS_OK : KS_BAD;
-	if (*v < 5 || *v > 95) return KS_BAD;
-	for (i = 0; i < g_cfg.bat_ntiers; i++) {
-		if (i != kp_tier() && g_cfg.bat_tiers[i] == (int)*v) return KS_TAKEN;
-	}
-	return KS_OK;
+	if (*v < TIER_MIN || *v > TIER_MAX) return KS_BAD;
+	return tier_taken((int)*v) ? KS_TAKEN : KS_OK;
 }
 
 static void pad_btn(int id, float x, float y, float w, const WCHAR *s, enum gx_icon ic, bool acc) {
-	int k = st(id), f = ic < IC_COUNT ? F_D24 : F_D30;
-	float t = tw(f, s, 0), isz = ic < IC_COUNT ? 28 : 0, g = t > 0 && isz > 0 ? 12 : 0, cx = x + (w - isz - g - t) / 2;
+	int k = st(id), f = ic < IC_COUNT ? F_T22B : F_D30;
+	float isz = ic < IC_COUNT ? 28 : 0, g = s[0] && isz > 0 ? 12 : 0, t = f == F_D30 ? tw(f, s, 0) : fitw(f, s, w - 32 - isz - g), cx = x + (w - isz - g - t) / 2;
 	struct gx_color fg = acc ? col_on(g_cfg.accent) : col_rgb(C_TEXT);
 	gx_fill_rrect(x, y, w, 72, 14, acc ? tint(col_accent(), k) : wa(0.08f + 0.06f * k));
 	gx_icon(ic, cx, y + 22, 28, 2.2f, fg);
-	text(f, s, cx + isz + g, y, 0, 72, fg, 0);
+	if (f == F_D30) {
+		text(f, s, cx, y, 0, 72, fg, 0);
+	} else {
+		wtext(f, s, cx + isz + g, y, t + 1, 72, fg, GT_CENTER);
+	}
 	hit(id, x, y, w, 72);
 }
 
@@ -907,19 +1091,10 @@ static void keypad(void) {
 	bool hex = kp == KP_HTML, wide;
 	uint32_t v = 0;
 	int cols = hex ? 4 : 3, rows = hex ? 5 : 4, s = kp_state(&v), i, k;
-	float gw = cols * 140 - 12.0f, w = gw + 48, h = rows * 84 + 320.0f, x = 808 - w / 2, y = (PH - h) / 2, half = (gw - 12) / 2, tx = x + 48;
+	float kw = hex ? 128 : 160, gw = cols * (kw + 12) - 12, w = gw + 48, h = rows * 84 + 320.0f, x = 808 - w / 2, y = (PH - h) / 2, half = (gw - 12) / 2, tx = x + 48;
 	struct gx_color hc = col_rgb(s >= KS_BAD ? C_WARN : C_DIM);
-	WCHAR d[2];
-	hit(W_SCRIM, 0, 0, PW, PH);
-	gx_fill_rrect(0, 0, PW, PH, 24, col_rgba(0x0A0B0E, 0.6f));
-	gx_shadow_rrect(x, y, w, h, 24, 48, 24, col_rgba(0, 0.55f));
-	gx_fill_rrect(x, y, w, h, 24, col_rgb(0x1E2128));
-	gx_stroke_rrect(x, y, w, h, 24, 2, wa(0.08f));
-	hit(W_NONE, x, y, w, h);
-	text(F_D28, tr(hex ? S_C_HTML : kp == KP_PORT ? S_NP_PORT : kp_tier() == g_cfg.bat_ntiers ? S_BP_ADD : S_KP_THRESHOLD), x + 24, y + 24, gw - 72, 56, col_rgb(C_TEXT), GT_ELLIPSIS);
-	gx_fill_rrect(x + w - 80, y + 24, 56, 56, 16, wa(0.1f + 0.06f * st(W_KP_CLOSE)));
-	gx_icon(IC_CLOSE, x + w - 64, y + 40, 24, 2.4f, col_rgb(C_TEXT));
-	hit(W_KP_CLOSE, x + w - 80, y + 24, 56, 56);
+	WCHAR d[2], hi[16], hint[32];
+	modal(x, y, w, h, hex ? S_C_HTML : kp == KP_PORT ? S_NP_PORT : kp_tier() == g_cfg.bat_ntiers ? S_AP_ADD : S_KP_THRESHOLD);
 	gx_fill_rrect(x + 24, y + 96, gw, 72, 14, col_rgba(0, 0.3f));
 	gx_stroke_rrect(x + 24, y + 96, gw, 72, 14, 2, col_accent_mid());
 	if (hex) {
@@ -934,15 +1109,17 @@ static void keypad(void) {
 		swatch(x + gw - 32, y + 112, 40, 40, 10, v);
 	}
 	gx_icon(s >= KS_BAD ? IC_WARNING : IC_INFO, x + 24, y + 180, 20, 2.2f, hc);
-	text(F_T20, tr(s == KS_TAKEN ? S_KP_TAKEN : hex ? S_KP_HEX_HINT : kp == KP_PORT ? S_KP_PORT_HINT : S_KP_TIER_HINT), x + 52, y + 176, gw - 28, 28, hc, GT_ELLIPSIS);
+	fmt_num(hi, 16, TIER_MAX, 0, L"%");
+	swprintf(hint, 32, L"%d \u2013 %ls", TIER_MIN, hi);
+	text(F_T20, s == KS_TAKEN ? tr(S_KP_TAKEN) : hex ? tr(S_KP_HEX_HINT) : kp == KP_PORT ? tr(S_KP_PORT_HINT) : hint, x + 52, y + 176, gw - 28, 28, hc, GT_ELLIPSIS);
 	for (i = 0; i < (hex ? 18 : 12); i++) {
 		k = hex ? i : np[i];
 		wide = i >= 16;
 		d[0] = k < KEY_BS ? hexd[k] : 0;
 		d[1] = 0;
-		pad_btn(W_KEY + k, x + 24 + (wide ? (i - 16) * (half + 12) : i % cols * 140), y + 220 + i / cols * 84, wide ? half : 128, k == KEY_CLR ? hex ? tr(S_KP_CLEAR) : L"C" : d, k == KEY_BS ? IC_BACKSPACE : IC_COUNT, false);
+		pad_btn(W_KEY + k, x + 24 + (wide ? (i - 16) * (half + 12) : i % cols * (kw + 12)), y + 220 + i / cols * 84, wide ? half : kw, k == KEY_CLR ? hex ? tr(S_KP_CLEAR) : L"" : d, k == KEY_BS ? IC_BACKSPACE : k == KEY_CLR ? IC_TRASH : IC_COUNT, false);
 	}
-	pad_btn(W_KP_DEF, x + 24, y + 224 + rows * 84, half, tr(S_G_DEFAULT), IC_RESET, false);
+	pad_btn(W_KP_DEF, x + 24, y + 224 + rows * 84, half, tr(S_DEFAULT), IC_RESET, false);
 	gx_opacity(s == KS_OK ? 1 : 0.4f);
 	pad_btn(s == KS_OK ? W_KP_OK : W_NONE, x + 36 + half, y + 224 + rows * 84, half, tr(S_KP_OK), IC_CHECK, true);
 	gx_opacity(1);
@@ -972,15 +1149,23 @@ static void draw(void) {
 	case PG_WATCH:
 		pg_watch();
 		break;
+	case PG_CARDS:
+		pg_cards();
+		break;
 	case PG_NOTIF:
 		pg_notif();
 		break;
-	case PG_BATTERY:
-		pg_battery();
+	case PG_ALERTS:
+		pg_alerts();
 		break;
 	default:
 		pg_color();
 		break;
+	}
+	content(false);
+	gx_stroke_rrect(0, 0, PW, PH, 24, 2, wa(0.07f));
+	if (dd) {
+		lang_modal();
 	}
 	if (kp) {
 		keypad();
@@ -1003,23 +1188,23 @@ static void draw_grab(void) {
 		gdirty = true;
 		return;
 	}
-	gx_transform(GS, 0, 0);
 	if (drag || ghover) {
 		s = tr(S_P_GRAB_HINT);
 		w = fminf(448, tw(F_T20, s, 0) + 56);
 		x = 448 - w;
-		gx_fill_rrect(x, 4, w, 48, 8, col_rgba(C_CARD, 0.95f));
+		gx_fill_rrect(x, 4, w, 48, 8, col_rgb(C_CARD));
 		gx_stroke_rrect(x, 4, w, 48, 8, 2, wa(0.07f));
 		gx_icon(IC_MOVE, x + 12, 18, 20, 2.2f, col_rgb(C_TEXT));
 		text(F_T20, s, x + 40, 4, w - 56, 48, col_rgb(C_SOFT), GT_ELLIPSIS);
 	}
 	if (drag) {
+		gx_fill_rrect(BAR_X, 0, 240, 56, 16, col_rgb(C_CARD));
 		gx_fill_rrect(BAR_X, 0, 240, 56, 16, col_accent_soft());
 		gx_shadow_rrect(BAR_X + 16, 16, 208, 24, 12, 16, 0, col_accent_mid());
 		gx_fill_rrect(BAR_X + 17, 17, 206, 22, 11, col_rgb(C_TEXT));
 		gx_fill_rrect(BAR_X + 20, 20, 200, 16, 8, col_accent());
 	} else {
-		gx_fill_rrect(BAR_X, 0, 240, 56, 16, col_rgba(C_CARD, ghover ? 0.95f : 0.8f));
+		gx_fill_rrect(BAR_X, 0, 240, 56, 16, col_rgb(C_CARD));
 		gx_stroke_rrect(BAR_X, 0, 240, 56, 16, 2, wa(0.07f));
 		gx_fill_rrect(BAR_X + 20, 20, 200, 16, 8, ghover ? col_accent() : col_rgb(C_DIM));
 	}
@@ -1069,7 +1254,9 @@ static void release(void) {
 static void panel_show(bool on) {
 	if (on == is_open) return;
 	if (!on) {
-		is_open = dd = drag = ghover = false;
+		is_open = dd = drag = ghover = stick = false;
+		scroll = 0;
+		laser_stick(&lt_panel, false);
 		ovl_show(&ovl, false);
 		ovl_show(&grab, false);
 		kp = KP_NONE;
@@ -1086,6 +1273,7 @@ static void panel_show(bool on) {
 	}
 	is_open = true;
 	hover = active = W_NONE;
+	mx = my = -1;
 	gfx_gen = g_gfx_gen;
 	sync_hsv();
 	place_front();
@@ -1130,7 +1318,7 @@ static void kp_ok(void) {
 		sync_hsv();
 	} else if (kp == KP_PORT) {
 		set_i(&g_cfg.udp_port, (int)v);
-	} else {
+	} else if (i == g_cfg.bat_ntiers || g_cfg.bat_tiers[i] != (int)v) {
 		g_cfg.bat_tiers[i] = (int)v;
 		g_cfg.bat_ntiers += i == g_cfg.bat_ntiers;
 		cfg_clamp(&g_cfg);
@@ -1143,8 +1331,9 @@ static void click(int id) {
 	struct cfg d;
 	int i;
 	cfg_defaults(&d);
-	if (id >= W_NAV && id < W_NAV + 4) {
+	if (id >= W_NAV && id < W_NAV + PG_NAV) {
 		page = id - W_NAV;
+		scroll = 0;
 		return;
 	}
 	if (id >= W_LANG_OPT && id < W_LANG_OPT + LANG_COUNT) {
@@ -1152,7 +1341,7 @@ static void click(int id) {
 		set_i(&g_cfg.lang, id - W_LANG_OPT);
 		return;
 	}
-	if (id >= W_PRESET && id < W_PRESET + 6) {
+	if (id >= W_PRESET && id < W_PRESET + PRESETS) {
 		set_accent(presets[id - W_PRESET]);
 		sync_hsv();
 		return;
@@ -1169,11 +1358,11 @@ static void click(int id) {
 		i = id - W_TIER_DEL;
 		if (g_cfg.bat_ntiers < 2 || i >= g_cfg.bat_ntiers) return;
 		memmove(&g_cfg.bat_tiers[i], &g_cfg.bat_tiers[i + 1], (MAX_TIERS - 1 - i) * sizeof(*g_cfg.bat_tiers));
-		g_cfg.bat_tiers[--g_cfg.bat_ntiers] = 0;
+		g_cfg.bat_ntiers--;
 		changed();
 		return;
 	}
-	if (id >= W_DEV && id < W_DEV + 3) {
+	if (id >= W_DEV && id < W_DEV + DEV_TYPES) {
 		g_cfg.bat_devices ^= 1u << (id - W_DEV);
 		changed();
 		return;
@@ -1184,6 +1373,7 @@ static void click(int id) {
 		break;
 	case W_BACK:
 		page = PG_WATCH;
+		scroll = 0;
 		break;
 	case W_SCRIM:
 	case W_KP_CLOSE:
@@ -1191,7 +1381,7 @@ static void click(int id) {
 		kp = KP_NONE;
 		break;
 	case W_KP_DEF:
-		kp_open(kp, kp == KP_HTML ? d.accent : kp == KP_PORT ? (uint32_t)d.udp_port : (uint32_t)d.bat_tiers[kp_tier()]);
+		kp_open(kp, kp == KP_HTML ? d.accent : kp == KP_PORT ? (uint32_t)d.udp_port : (uint32_t)tier_default(&d));
 		break;
 	case W_KP_OK:
 		kp_ok();
@@ -1211,12 +1401,11 @@ static void click(int id) {
 		break;
 	case W_CLOCK:
 	case W_CLOCK24:
-		if (g_cfg.clock24 != (id == W_CLOCK24)) {
-			flip(&g_cfg.clock24);
-		}
+		set_b(&g_cfg.clock24, id == W_CLOCK24);
 		break;
 	case W_CHOOSE:
 		page = PG_COLOR;
+		scroll = 0;
 		sync_hsv();
 		break;
 	case W_MEDIA:
@@ -1233,8 +1422,34 @@ static void click(int id) {
 		notif_test();
 		break;
 	case W_WATCH_RESET:
+		set_i(&g_cfg.wrist, d.wrist);
 		set_i(&g_cfg.watch_size, d.watch_size);
 		set_i(&g_cfg.watch_angle, d.watch_angle);
+		break;
+	case W_DISPLAY_RESET:
+		set_b(&g_cfg.clock24, cfg_clock24());
+		set_accent(d.accent);
+		sync_hsv();
+		set_i(&g_cfg.watch_opacity, d.watch_opacity);
+		set_b(&g_cfg.media, d.media);
+		break;
+	case W_DUR_RESET:
+		set_i(&g_cfg.dur_min, d.dur_min);
+		set_i(&g_cfg.dur_max, d.dur_max);
+		break;
+	case W_NBEH_RESET:
+		set_b(&g_cfg.notif_sound, d.notif_sound);
+		set_i(&g_cfg.notif_volume, d.notif_volume);
+		break;
+	case W_ABEH_RESET:
+		set_b(&g_cfg.bat_sound, d.bat_sound);
+		set_i(&g_cfg.bat_volume, d.bat_volume);
+		set_b(&g_cfg.bat_dnd, d.bat_dnd);
+		break;
+	case W_TIER_RESET:
+		g_cfg.bat_ntiers = d.bat_ntiers;
+		memcpy(g_cfg.bat_tiers, d.bat_tiers, sizeof(g_cfg.bat_tiers));
+		changed();
 		break;
 	case W_POS_RESET:
 		set_f(&g_cfg.notif_dist, d.notif_dist);
@@ -1276,8 +1491,14 @@ static void click(int id) {
 	case W_ALERTS:
 		flip(&g_cfg.bat_alerts);
 		break;
-	case W_BSOUND:
+	case W_ASOUND:
 		flip(&g_cfg.bat_sound);
+		break;
+	case W_ADND:
+		flip(&g_cfg.bat_dnd);
+		break;
+	case W_CHARGE:
+		flip(&g_cfg.bat_charge);
 		break;
 	case W_TIER_ADD:
 		kp_open(KP_TIER + g_cfg.bat_ntiers, 0);
@@ -1298,7 +1519,7 @@ static void slide(int id, float x, float y) {
 		ns = fminf(1, sqrtf(dx * dx + dy * dy) / (h->w / 2));
 		p = nh * DEG;
 		o = ch * DEG;
-		if (lroundf(sinf(p) * ns * 160) != lroundf(sinf(o) * cs * 160) || lroundf(cosf(p) * ns * 160) != lroundf(cosf(o) * cs * 160) || col_hsv(nh, ns, 1) != col_hsv(ch, cs, 1)) {
+		if (lroundf(sinf(p) * ns * (h->w / 2)) != lroundf(sinf(o) * cs * (h->w / 2)) || lroundf(cosf(p) * ns * (h->w / 2)) != lroundf(cosf(o) * cs * (h->w / 2)) || col_hsv(nh, ns, 1) != col_hsv(ch, cs, 1)) {
 			dirty = true;
 		}
 		ch = nh;
@@ -1311,7 +1532,7 @@ static void slide(int id, float x, float y) {
 		set_r(r, cfg_snap(r, t));
 		return;
 	}
-	if (lroundf(t * 344) != lroundf(cv * 344) || lroundf(t * 100) != lroundf(cv * 100)) {
+	if (lroundf(t * (h->w - 56)) != lroundf(cv * (h->w - 56)) || lroundf(t * 100) != lroundf(cv * 100)) {
 		dirty = true;
 	}
 	cv = t;
@@ -1349,18 +1570,13 @@ static void mouse_up(void) {
 	dirty = true;
 	if (!a || is_slider(a) || hit_at(mx, my) != a) return;
 	click(a);
-	if (!is_open) return;
-	draw();
-	a = hit_at(mx, my);
-	dirty |= a != hover;
-	hover = a;
 }
 
 static int input(struct laser_target *t, int ev, float x, float y) {
 	bool bar = t == &lt_grab;
 	switch (ev) {
 	case LE_PASS:
-		return bar && (x < BAR_X * GS || x >= (BAR_X + 240) * GS);
+		return bar && (x < BAR_X || x >= BAR_X + 240);
 	case LE_MOVE:
 	case LE_LEAVE:
 		if (bar && ghover != (ev == LE_MOVE)) {
@@ -1368,9 +1584,10 @@ static int input(struct laser_target *t, int ev, float x, float y) {
 			gdirty = true;
 		} else if (!bar && ev == LE_MOVE) {
 			mouse_move(x, y);
-		} else if (!bar && hover) {
+		} else if (!bar) {
+			mx = my = -1;
+			dirty |= hover != W_NONE;
 			hover = W_NONE;
-			dirty = true;
 		}
 		break;
 	case LE_DOWN:
@@ -1418,10 +1635,27 @@ void panel_toggle(void) {
 	panel_show(!is_open);
 }
 
-bool panel_update(void) {
+static bool scroll_step(float dt) {
+	float sx, sy, v, p;
+	laser_stick(&lt_panel, smax > 0 && !drag && !dd && !kp);
+	laser_stick_pos(&lt_panel, &sx, &sy);
+	v = laser_stick_rate(sx, sy, &stick, SCROLL_MIN, SCROLL_V);
+	if (v == 0) return false;
+	p = clampf(scroll + v * dt, 0, smax);
+	if (p != scroll) {
+		scroll = p;
+		dirty = true;
+	}
+	return true;
+}
+
+bool panel_update(double dt) {
 	SYSTEMTIME t;
 	struct udp_status u;
+	bool moving;
+	int h;
 	if (!is_open) return false;
+	moving = scroll_step((float)dt);
 	if (gfx_gen != g_gfx_gen) {
 		gfx_gen = g_gfx_gen;
 		wheel_done = false;
@@ -1439,22 +1673,38 @@ bool panel_update(void) {
 	gdirty |= glang != g_cfg.lang || gacc != g_cfg.accent;
 	if (dirty) {
 		draw();
+		h = active ? hover : hit_at(mx, my);
+		dirty |= h != hover;
+		hover = h;
 	}
 	if (gdirty) {
 		draw_grab();
 	}
-	return false;
+	return moving;
 }
 
 #ifdef GL_TESTS
+static int shot(const WCHAR *dir, const WCHAR *name, bool end) {
+	WCHAR p[MAX_PATH];
+	scroll = 0;
+	draw();
+	if (end && smax > 0) {
+		scroll = smax;
+		draw();
+	}
+	swprintf(p, MAX_PATH, L"%ls\\panel-%ls.png", dir, name);
+	return gx_save_png(tex, p);
+}
+
 int panel_render_samples(const WCHAR *dir) {
-	static const struct { int page, lang, w, ds; const WCHAR *name; } s[] = {
-		{ PG_GENERAL, LANG_EN, 0, WN_ACTIVE, L"general" }, { PG_GENERAL, LANG_EN, W_LANG, WN_ACTIVE, L"language" }, { PG_WATCH, LANG_EN, 0, WN_ACTIVE, L"watch" }, { PG_COLOR, LANG_EN, 0, WN_ACTIVE, L"colour" },
-		{ PG_NOTIF, LANG_EN, 0, WN_ACTIVE, L"notifications" }, { PG_BATTERY, LANG_EN, 0, WN_ACTIVE, L"battery" }, { PG_GENERAL, LANG_FR, W_LANG, WN_ACTIVE, L"general-fr" }, { PG_WATCH, LANG_FR, 0, WN_ACTIVE, L"watch-fr" },
-		{ PG_COLOR, LANG_FR, 0, WN_ACTIVE, L"colour-fr" }, { PG_NOTIF, LANG_FR, 0, WN_ACTIVE, L"notifications-fr" }, { PG_BATTERY, LANG_FR, 0, WN_ACTIVE, L"battery-fr" },
-		{ PG_NOTIF, LANG_EN, W_PORT, WN_ACTIVE, L"keypad-port" }, { PG_COLOR, LANG_EN, W_HTML, WN_ACTIVE, L"keypad-hex" }, { PG_BATTERY, LANG_FR, W_TIER + 1, WN_ACTIVE, L"keypad-tier-fr" },
-		{ PG_NOTIF, LANG_FR, 0, WN_BLOCKED, L"notifications-discord-blocked-fr" }, { PG_NOTIF, LANG_FR, 0, WN_UNAVAILABLE, L"notifications-discord-unavailable-fr" }, { PG_NOTIF, LANG_EN, 0, WN_OFF, L"notifications-discord-off" },
-		{ PG_NOTIF, LANG_EN, W_NOTIFS, WN_ACTIVE, L"notifications-off" }, { PG_NOTIF, LANG_FR, W_NOTIFS, WN_ACTIVE, L"notifications-off-fr" }, { PG_BATTERY, LANG_EN, W_NOTIFS, WN_ACTIVE, L"battery-off" }, { PG_BATTERY, LANG_FR, W_NOTIFS, WN_ACTIVE, L"battery-off-fr" },
+	static const struct { int page, lang, w, ds; bool end; const WCHAR *name; } s[] = {
+		{ PG_GENERAL, LANG_EN, 0, WN_ACTIVE, false, L"general" }, { PG_GENERAL, LANG_EN, W_LANG, WN_ACTIVE, false, L"language" }, { PG_WATCH, LANG_EN, 0, WN_ACTIVE, false, L"watch" }, { PG_WATCH, LANG_EN, 0, WN_ACTIVE, true, L"watch-end" }, { PG_COLOR, LANG_EN, 0, WN_ACTIVE, false, L"colour" },
+		{ PG_CARDS, LANG_EN, 0, WN_ACTIVE, false, L"cards" }, { PG_CARDS, LANG_FR, 0, WN_ACTIVE, false, L"cards-fr" },
+		{ PG_NOTIF, LANG_EN, 0, WN_ACTIVE, false, L"notifications" }, { PG_NOTIF, LANG_EN, 0, WN_ACTIVE, true, L"notifications-end" }, { PG_ALERTS, LANG_EN, 0, WN_ACTIVE, false, L"alerts" }, { PG_ALERTS, LANG_EN, 0, WN_ACTIVE, true, L"alerts-end" },
+		{ PG_GENERAL, LANG_FR, W_LANG, WN_ACTIVE, false, L"language-fr" }, { PG_WATCH, LANG_FR, 0, WN_ACTIVE, false, L"watch-fr" }, { PG_COLOR, LANG_FR, 0, WN_ACTIVE, false, L"colour-fr" }, { PG_NOTIF, LANG_FR, 0, WN_ACTIVE, true, L"notifications-fr" }, { PG_ALERTS, LANG_FR, 0, WN_ACTIVE, false, L"alerts-fr" },
+		{ PG_NOTIF, LANG_EN, W_PORT, WN_ACTIVE, false, L"keypad-port" }, { PG_COLOR, LANG_EN, W_HTML, WN_ACTIVE, false, L"keypad-hex" }, { PG_ALERTS, LANG_FR, W_TIER + 1, WN_ACTIVE, false, L"keypad-tier-fr" },
+		{ PG_NOTIF, LANG_FR, 0, WN_BLOCKED, true, L"notifications-discord-blocked-fr" }, { PG_NOTIF, LANG_FR, 0, WN_UNAVAILABLE, true, L"notifications-discord-unavailable-fr" }, { PG_NOTIF, LANG_EN, 0, WN_OFF, true, L"notifications-discord-off" },
+		{ PG_NOTIF, LANG_EN, W_NOTIFS, WN_ACTIVE, false, L"notifications-off" }, { PG_NOTIF, LANG_FR, W_NOTIFS, WN_ACTIVE, false, L"notifications-off-fr" }, { PG_ALERTS, LANG_EN, W_ALERTS, WN_ACTIVE, false, L"alerts-off" }, { PG_ALERTS, LANG_FR, W_ALERTS, WN_ACTIVE, false, L"alerts-off-fr" }, { PG_ALERTS, LANG_EN, W_CHARGE, WN_ACTIVE, true, L"alerts-charge-only" },
 	};
 	struct cfg saved = g_cfg;
 	WCHAR p[MAX_PATH];
@@ -1472,15 +1722,15 @@ int panel_render_samples(const WCHAR *dir) {
 		wn = s[i].ds;
 		g_cfg.discord = wn != WN_OFF;
 		g_cfg.notif_on = s[i].w != W_NOTIFS;
+		g_cfg.bat_alerts = s[i].w != W_ALERTS && s[i].w != W_CHARGE;
+		g_cfg.bat_charge = s[i].w == W_CHARGE;
 		dd = false;
 		kp = KP_NONE;
 		sync_hsv();
-		if (s[i].w && g_cfg.notif_on) {
+		if (s[i].w && g_cfg.notif_on && g_cfg.bat_alerts) {
 			click(s[i].w);
 		}
-		draw();
-		swprintf(p, MAX_PATH, L"%ls\\panel-%ls.png", dir, s[i].name);
-		n += gx_save_png(tex, p);
+		n += shot(dir, s[i].name, s[i].end);
 	}
 	g_cfg.lang = LANG_EN;
 	for (i = 0; gtex && i < 2; i++) {
@@ -1495,6 +1745,7 @@ int panel_render_samples(const WCHAR *dir) {
 	sample = dd = drag = ghover = false;
 	page = PG_GENERAL;
 	kp = KP_NONE;
+	scroll = smax = 0;
 	return n;
 }
 #endif

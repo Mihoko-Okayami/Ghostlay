@@ -133,7 +133,7 @@ void cfg_clamp(struct cfg *c) {
 	c->dur_max = c->dur_max > c->dur_min ? c->dur_max : c->dur_min;
 	c->udp_port = clampi(c->udp_port, 1024, 65535);
 	for (i = 0; i < c->bat_ntiers; i++) {
-		v = clampi(c->bat_tiers[i], 5, 95);
+		v = clampi(c->bat_tiers[i], TIER_MIN, TIER_MAX);
 		j = n;
 		for (k = 0; k < n; k++) {
 			if (t[k] == v) {
@@ -260,29 +260,32 @@ static int clock_kind(const WCHAR *f) {
 	return -1;
 }
 
-static int lang_pick(LANGID id, const WCHAR *loc) {
-	if (id) return PRIMARYLANGID(id) == LANG_FRENCH ? LANG_FR : LANG_EN;
-	return !_wcsnicmp(loc, L"fr", 2) && (!loc[2] || loc[2] == L'-') ? LANG_FR : LANG_EN;
-}
-
-static void first_launch(struct cfg *c) {
-	WCHAR loc[LOCALE_NAME_MAX_LENGTH], f[96];
-	LANGID id = GetUserDefaultUILanguage();
+bool cfg_clock24(void) {
+	WCHAR f[96];
 	int k = -1;
-	loc[0] = 0;
-	if (!id && !GetUserDefaultLocaleName(loc, LOCALE_NAME_MAX_LENGTH)) {
-		loc[0] = 0;
-	}
-	c->lang = lang_pick(id, loc);
 	if (GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTTIME, f, 96)) {
 		k = clock_kind(f);
 	}
 	if (k < 0 && GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_STIMEFORMAT, f, 96)) {
 		k = clock_kind(f);
 	}
-	if (k >= 0) {
-		c->clock24 = k;
+	return k > 0;
+}
+
+static int lang_pick(LANGID id, const WCHAR *loc) {
+	if (id) return PRIMARYLANGID(id) == LANG_FRENCH ? LANG_FR : LANG_EN;
+	return !_wcsnicmp(loc, L"fr", 2) && (!loc[2] || loc[2] == L'-') ? LANG_FR : LANG_EN;
+}
+
+static void first_launch(struct cfg *c) {
+	WCHAR loc[LOCALE_NAME_MAX_LENGTH];
+	LANGID id = GetUserDefaultUILanguage();
+	loc[0] = 0;
+	if (!id && !GetUserDefaultLocaleName(loc, LOCALE_NAME_MAX_LENGTH)) {
+		loc[0] = 0;
 	}
+	c->lang = lang_pick(id, loc);
+	c->clock24 = cfg_clock24();
 	glog("first launch: UI language %04X, language %s, %d h clock", id, c->lang == LANG_FR ? "fr" : "en", c->clock24 ? 24 : 12);
 }
 

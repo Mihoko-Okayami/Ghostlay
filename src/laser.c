@@ -24,6 +24,8 @@
 #define PUSH 2.7f
 #define DAMP 15.0f
 #define STICK_DZ 0.25f
+#define STICK_ON 0.30f
+#define STICK_OFF 0.20f
 #define ACT "/actions/ghostlay"
 #define SCR "/actions/scroll"
 #define DEF(t) "{\"controller_type\":\"" t "\",\"binding_url\":\"bindings_" t ".json\"}"
@@ -121,7 +123,7 @@ static bool manifest(void) {
 		{ "vive_controller", BIND("vive_controller", HANDS("grip", "scalar_constant", "value", ACT "/in/grab") "," HANDS("trackpad", "trackpad", "position", ACT "/in/pushpull"), STICK("trackpad", "trackpad")) },
 		{ "holographic_controller", BIND("holographic_controller", HANDS("grip", "scalar_constant", "value", ACT "/in/grab") "," SRC("right", "joystick", "joystick", "position", ACT "/in/pushpull"), STICK("joystick", "joystick")) },
 	};
-	static const char actions[] = "{\"default_bindings\":[" DEF("knuckles") "," DEF("oculus_touch") "," DEF("vive_controller") "," DEF("holographic_controller") "],\"actions\":[{\"name\":\"" ACT "/in/click\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/grab\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/pushpull\",\"type\":\"vector2\",\"requirement\":\"optional\"},{\"name\":\"" SCR "/in/stick\",\"type\":\"vector2\",\"requirement\":\"optional\"}],\"action_sets\":[{\"name\":\"" ACT "\",\"usage\":\"leftright\"},{\"name\":\"" SCR "\",\"usage\":\"leftright\"}],\"localization\":[{\"language_tag\":\"en_US\",\"" ACT "\":\"Ghostlay\",\"" ACT "/in/click\":\"Click and drag\",\"" ACT "/in/grab\":\"Grab the configuration panel\",\"" ACT "/in/pushpull\":\"Push or pull a grabbed panel\",\"" SCR "\":\"Ghostlay scrolling\",\"" SCR "/in/stick\":\"Scroll the history or the tracker list\"}]}\n";
+	static const char actions[] = "{\"default_bindings\":[" DEF("knuckles") "," DEF("oculus_touch") "," DEF("vive_controller") "," DEF("holographic_controller") "],\"actions\":[{\"name\":\"" ACT "/in/click\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/grab\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/pushpull\",\"type\":\"vector2\",\"requirement\":\"optional\"},{\"name\":\"" SCR "/in/stick\",\"type\":\"vector2\",\"requirement\":\"optional\"}],\"action_sets\":[{\"name\":\"" ACT "\",\"usage\":\"leftright\"},{\"name\":\"" SCR "\",\"usage\":\"leftright\"}],\"localization\":[{\"language_tag\":\"en_US\",\"" ACT "\":\"Ghostlay\",\"" ACT "/in/click\":\"Click and drag\",\"" ACT "/in/grab\":\"Grab the configuration panel\",\"" ACT "/in/pushpull\":\"Push or pull a grabbed panel\",\"" SCR "\":\"Ghostlay scrolling\",\"" SCR "/in/stick\":\"Scroll the settings, the history or the tracker list\"}]}\n";
 	WCHAR dir[MAX_PATH], p[MAX_PATH];
 	char u[MAX_PATH * 3];
 	int i;
@@ -460,6 +462,15 @@ void laser_stick(struct laser_target *t, bool on) {
 	} else if (stick_want == t) {
 		stick_want = NULL;
 	}
+}
+
+float laser_stick_rate(float x, float y, bool *on, float lo, float hi) {
+	float m = hypotf(x, y), s;
+	*on = *on ? m >= STICK_OFF : m > STICK_ON;
+	if (!*on || fabsf(x) > fabsf(y)) return 0;
+	s = fmaxf(0, (fabsf(y) - STICK_DZ) / (1 - STICK_DZ));
+	s = fmaxf(s * s * hi, lo);
+	return y > 0 ? -s : s;
 }
 
 void laser_stick_pos(struct laser_target *t, float *x, float *y) {

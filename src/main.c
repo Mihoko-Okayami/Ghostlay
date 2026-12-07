@@ -339,7 +339,7 @@ static double frame(double now, double dt) {
 	fast = laser_update(dt);
 	fast |= watch_update(dt);
 	fast |= notif_update(dt);
-	fast |= panel_update();
+	fast |= panel_update(dt);
 	battery_update(now);
 	cfg_update(now);
 	return fast ? vr_frame() : 1.0 / 20;
