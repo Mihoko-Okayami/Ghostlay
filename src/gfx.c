@@ -163,10 +163,12 @@ static double retry_at;
 static HRESULT failed;
 
 static void rel(void *pp) {
-	IUnknown **p = pp;
-	if (*p) {
-		IUnknown_Release(*p);
-		*p = NULL;
+	IUnknown *p;
+	memcpy(&p, pp, sizeof(p));
+	if (p) {
+		IUnknown_Release(p);
+		p = NULL;
+		memcpy(pp, &p, sizeof(p));
 	}
 }
 
