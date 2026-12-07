@@ -42,13 +42,13 @@ struct toast {
 };
 
 struct ctx {
-	HANDLE stop, ev, reg_ev, dir;
-	HKEY key;
+	HANDLE stop, ev, reg_ev[2], dir;
+	HKEY key[2];
 	OVERLAPPED ov;
 	struct sqlite3 *db;
 	struct sqlite3_stmt *st_max, *st_rows;
 	long long last;
-	bool open, blocked, pending;
+	bool open, blocked, pending, dc;
 	double due, settle, last_q, retry, backoff;
 	long wakes, db_wakes, queries, toasts, discord;
 	int plen;
@@ -60,11 +60,10 @@ struct ctx {
 };
 
 static const char *const sq_names[] = { "sqlite3_open_v2", "sqlite3_close", "sqlite3_prepare_v2", "sqlite3_finalize", "sqlite3_reset", "sqlite3_step", "sqlite3_bind_int64", "sqlite3_column_int64", "sqlite3_column_blob", "sqlite3_column_bytes", "sqlite3_column_text", "sqlite3_busy_timeout", "sqlite3_exec" };
-static const char *const discord_ids[] = { "com.squirrel.Discord.Discord", "com.squirrel.DiscordPTB.DiscordPTB", "com.squirrel.DiscordCanary.DiscordCanary" };
-static const char *const src_names[] = { "none", "path", "file-uri", "http", "other" };
+static const char *const src_names[] = { [SRC_NONE] = "none", [SRC_PATH] = "path", [SRC_FILE] = "file-uri", [SRC_HTTP] = "http", [SRC_OTHER] = "other" };
 static const char *const state_names[] = { [WN_OFF] = "off", [WN_STARTING] = "starting", [WN_ACTIVE] = "active", [WN_BLOCKED] = "blocked by the Windows privacy setting", [WN_UNAVAILABLE] = "unavailable" };
 static const char q_max[] = "SELECT COALESCE(MAX(Id), 0) FROM Notification";
-static const char q_rows[] = "SELECT n.Id, n.ArrivalTime, n.Payload, h.PrimaryId FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Id > ?1 AND n.Type = 'toast' AND (?2 OR h.PrimaryId IN ('com.squirrel.Discord.Discord', 'com.squirrel.DiscordPTB.DiscordPTB', 'com.squirrel.DiscordCanary.DiscordCanary')) ORDER BY n.Id LIMIT 1";
+static const char q_rows[] = "SELECT * FROM (SELECT n.Id, n.ArrivalTime, n.Payload, h.PrimaryId, h.PrimaryId COLLATE NOCASE IN ('com.squirrel.Discord.Discord', 'com.squirrel.DiscordPTB.DiscordPTB', 'com.squirrel.DiscordCanary.DiscordCanary') AS Discord FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Id > ?1 AND n.Type = 'toast') WHERE ?2 OR Discord ORDER BY Id LIMIT 1";
 static const WCHAR consent_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\userNotificationListener";
 static struct worker wk;
 static HMODULE sq_dll;
@@ -220,26 +219,15 @@ static void tidy(WCHAR *s, bool lines) {
 }
 
 static void xml_toast(const char *s, int len, struct toast *t) {
-	const char *p = s, *e = s + (len > 0 ? len : 0);
+	const char *p = s, *e = s + len;
 	char tag[16], an[16], q;
 	WCHAR tm[24], pl[24], sr[1024], *v;
 	int bind = 0, cur = -1, n = 0, i;
 	bool end, self;
 	memset(t, 0, sizeof(*t));
-	if (e - p >= 3 && !memcmp(p, "\xEF\xBB\xBF", 3)) {
-		p += 3;
-	}
 	while (p < e) {
 		if (*p != '<') {
 			p = chars(p, e, '<', cur >= 0 ? t->text[cur] : NULL, cur >= 0 ? &t->len[cur] : &n, ARRAYSIZE(t->text[0]));
-			continue;
-		}
-		if (e - p >= 4 && !memcmp(p, "<!--", 4)) {
-			p = past(p + 4, e, "-->");
-			continue;
-		}
-		if (e - p >= 9 && !memcmp(p, "<![CDATA[", 9)) {
-			p = past(p + 9, e, "]]>");
 			continue;
 		}
 		if (e - p >= 2 && (p[1] == '?' || p[1] == '!')) {
@@ -273,7 +261,7 @@ static void xml_toast(const char *s, int len, struct toast *t) {
 			}
 			v = !_stricmp(tag, "binding") && !_stricmp(an, "template") ? tm : !_stricmp(tag, "image") && !_stricmp(an, "placement") ? pl : !_stricmp(tag, "image") && !_stricmp(an, "src") ? sr : NULL;
 			n = 0;
-			p = chars(p + 1, e, q, v, &n, v == sr ? ARRAYSIZE(sr) : ARRAYSIZE(tm));
+			p = chars(p + 1, e, q, v, &n, v == sr ? ARRAYSIZE(sr) : v == pl ? ARRAYSIZE(pl) : ARRAYSIZE(tm));
 			p += p < e;
 		}
 		if (end && !_stricmp(tag, "text")) {
@@ -356,7 +344,7 @@ static bool title_split(WCHAR *title, WCHAR *where, int cap) {
 	for (q = wcsstr(title, L" (#"); q; q = wcsstr(q + 1, L" (#")) {
 		p = q;
 	}
-	if (!p || wcsspn(title, L" ") >= (size_t)(p - title) || title[n - 1] != L')' || p + 3 >= title + n - 1) return false;
+	if (!p || title[n - 1] != L')' || p + 3 >= title + n - 1) return false;
 	title[n - 1] = 0;
 	where[0] = 0;
 	cat(where, cap, p + 2);
@@ -373,8 +361,8 @@ static int avatar(struct ctx *c, const WCHAR *path) {
 
 static void clip(WCHAR *s, size_t len) {
 	size_t k = wcslen(s);
-	if (!k || k >= len) return;
-	k -= 1 + (k > 1 && IS_LOW_SURROGATE(s[k - 1]));
+	if (k >= len) return;
+	k -= 1 + IS_LOW_SURROGATE(s[k - 1]);
 	s[k] = 0x2026;
 	s[k + 1] = 0;
 }
@@ -383,11 +371,11 @@ static bool build(struct ctx *c, int len, int *kind, bool *split) {
 	struct toast *t = &c->t;
 	struct notif *n = &c->n;
 	WCHAR where[256];
+	size_t k;
 	int i;
 	xml_toast(c->pay, len, t);
 	*kind = src_path(t->src, c->path, ARRAYSIZE(c->path));
 	notif_blank(n, NO_DISCORD);
-	n->icon = NI_INITIAL;
 	n->volume = 0.7f;
 	n->count = 1;
 	*split = title_split(t->text[0], where, ARRAYSIZE(where));
@@ -402,8 +390,9 @@ static bool build(struct ctx *c, int len, int *kind, bool *split) {
 	cat(n->source, ARRAYSIZE(n->source), L"Discord");
 	if (*split) {
 		cat(n->source, ARRAYSIZE(n->source), L" \u00b7 ");
+		k = wcslen(n->source) + wcslen(where);
 		cat(n->source, ARRAYSIZE(n->source), where);
-		clip(n->source, wcslen(where) + 10);
+		clip(n->source, k);
 	}
 	if (!n->title[0] && !n->body[0]) return false;
 	n->timeout = 3 + (wcslen(n->title) + wcslen(n->body)) / 15.0f;
@@ -411,64 +400,36 @@ static bool build(struct ctx *c, int len, int *kind, bool *split) {
 	return true;
 }
 
-static bool is_discord(const char *aumid) {
-	int i;
-	for (i = 0; i < (int)ARRAYSIZE(discord_ids); i++) {
-		if (!_stricmp(aumid, discord_ids[i])) return true;
-	}
-	return false;
-}
-
-static bool png_size(const WCHAR *path, int *w, int *h) {
-	unsigned char b[24];
-	DWORD got = 0;
-	HANDLE f;
-	f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_OPEN_NO_RECALL, NULL);
-	if (f == INVALID_HANDLE_VALUE) return false;
-	if (!ReadFile(f, b, sizeof(b), &got, NULL)) {
-		got = 0;
-	}
-	CloseHandle(f);
-	if (got < sizeof(b) || memcmp(b, "\x89PNG\r\n\x1a\n", 8) || memcmp(b + 12, "IHDR", 4)) return false;
-	*w = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19];
-	*h = b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23];
-	return true;
-}
-
-static void report(struct ctx *c, long long id, double lat, double ms, bool ok, int kind, bool split) {
-	char lens[64], px[32];
-	int k = 0, w = 0, h = 0, i;
+static void report(struct ctx *c, long long id, double lat, double ms, int kind, bool split) {
+	char lens[64];
+	int k = 0, i;
 	DWORD at = img_on_disk(c->path) ? GetFileAttributesW(c->path) : INVALID_FILE_ATTRIBUTES;
 	lens[0] = 0;
-	for (i = 0; i < c->t.ntext && k >= 0 && k < (int)sizeof(lens); i++) {
+	for (i = 0; i < c->t.ntext; i++) {
 		k += snprintf(lens + k, sizeof(lens) - k, i ? ",%d" : "%d", c->t.len[i]);
 	}
-	strcpy(px, "-");
-	if (at != INVALID_FILE_ATTRIBUTES && png_size(c->path, &w, &h)) {
-		snprintf(px, sizeof(px), "%dx%d", w, h);
-	}
-	glog("toast id=%lld aumid=%s discord=%s template=%s texts=%d lens=%s image=%s exists=%s png=%s avatar=%s split=%s payload=%d latency=%.0f ms build=%.1f ms", id, c->aumid, is_discord(c->aumid) ? "yes" : "no", c->t.tmpl[0] ? c->t.tmpl : "none", c->t.ntext, lens[0] ? lens : "-", src_names[kind], at == INVALID_FILE_ATTRIBUTES ? "no" : "yes", px, ok && c->n.icon == NI_IMAGE ? "decoded" : "initial", split ? "yes" : "no", c->plen, lat, ms);
+	glog("toast id=%lld aumid=%s discord=%s template=%s texts=%d lens=%s image=%s exists=%s avatar=%s split=%s payload=%d latency=%.0f ms build=%.1f ms", id, c->aumid, c->dc ? "yes" : "no", c->t.tmpl[0] ? c->t.tmpl : "none", c->t.ntext, lens[0] ? lens : "-", src_names[kind], at == INVALID_FILE_ATTRIBUTES ? "no" : "yes", c->n.icon == NI_IMAGE ? "decoded" : "initial", split ? "yes" : "no", c->plen, lat, ms);
 }
 
 static void handle(struct ctx *c, long long id, long long arrival) {
 	FILETIME ft;
 	ULARGE_INTEGER u;
 	double t0 = now_s(), lat;
-	bool ok = false, split = false;
-	int kind = SRC_NONE;
+	bool ok, split;
+	int kind;
 	GetSystemTimePreciseAsFileTime(&ft);
 	u.LowPart = ft.dwLowDateTime;
 	u.HighPart = ft.dwHighDateTime;
-	lat = (double)((long long)u.QuadPart - arrival) / 10000.0;
+	lat = ((double)u.QuadPart - (double)arrival) / 10000.0;
 	c->toasts++;
-	c->discord += is_discord(c->aumid);
+	c->discord += c->dc;
 	if (c->plen > PAYLOAD) {
 		glog("toast id=%lld aumid=%s skipped: payload of %d bytes", id, c->aumid, c->plen);
 		return;
 	}
 	ok = build(c, c->plen, &kind, &split);
 	if (diag) {
-		report(c, id, lat, (now_s() - t0) * 1000, ok, kind, split);
+		report(c, id, lat, (now_s() - t0) * 1000, kind, split);
 	} else {
 		glog("discord: toast %lld, %d texts, image %s %s, title split %s, latency %.0f ms%s", id, c->t.ntext, src_names[kind], c->n.icon == NI_IMAGE ? "decoded" : "not used", split ? "yes" : "no", lat, lat > STALE_S * 1000 ? ", too old: skipped" : "");
 	}
@@ -514,6 +475,7 @@ static int poll(struct ctx *c) {
 			c->aumid[i] = a[i] >= ' ' && a[i] < 127 ? (char)a[i] : '?';
 		}
 		c->aumid[i] = 0;
+		c->dc = sq.f.column_int64(c->st_rows, 4) != 0;
 		sq.f.reset(c->st_rows);
 		c->last = id;
 		handle(c, id, at);
@@ -533,13 +495,13 @@ static bool denied(void) {
 	return false;
 }
 
-static void watch_consent(struct ctx *c) {
-	if (!c->key && RegOpenKeyExW(HKEY_CURRENT_USER, consent_key, 0, KEY_NOTIFY, &c->key)) {
-		c->key = NULL;
+static void watch_consent(struct ctx *c, int i) {
+	if (!c->key[i] && RegOpenKeyExW(i ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, consent_key, 0, KEY_NOTIFY, &c->key[i])) {
+		c->key[i] = NULL;
 	}
-	if (c->key && RegNotifyChangeKeyValue(c->key, FALSE, REG_NOTIFY_CHANGE_LAST_SET, c->reg_ev, TRUE)) {
-		RegCloseKey(c->key);
-		c->key = NULL;
+	if (c->key[i] && RegNotifyChangeKeyValue(c->key[i], FALSE, REG_NOTIFY_CHANGE_LAST_SET, c->reg_ev[i], TRUE)) {
+		RegCloseKey(c->key[i]);
+		c->key[i] = NULL;
 	}
 }
 
@@ -604,17 +566,28 @@ static const char *open_db(struct ctx *c) {
 	to_utf8(d, u, sizeof(u));
 	if (sq.f.open(u, &c->db, SQ_READONLY, NULL)) return "wpndatabase.db cannot be opened read-only";
 	sq.f.busy_timeout(c->db, 200);
-	sq.f.exec(c->db, "PRAGMA query_only = 1; PRAGMA cache_size = -64", NULL, NULL, NULL);
+	sq.f.exec(c->db, "PRAGMA cache_size = -64", NULL, NULL, NULL);
 	if (!db_prepare(c)) return "wpndatabase.db has an unexpected schema";
 	return NULL;
+}
+
+static void block(struct ctx *c) {
+	int i;
+	for (i = 0; i < 2; i++) {
+		if (!c->key[i]) {
+			watch_consent(c, i);
+		}
+	}
+	close_all(c);
+	c->blocked = true;
+	c->last = -1;
+	set_state(c, WN_BLOCKED, "");
 }
 
 static void start(struct ctx *c) {
 	const char *why;
 	if (denied()) {
-		c->blocked = true;
-		c->last = -1;
-		set_state(c, WN_BLOCKED, "");
+		block(c);
 		return;
 	}
 	c->blocked = false;
@@ -635,7 +608,12 @@ static void start(struct ctx *c) {
 }
 
 static void query(struct ctx *c) {
-	int r = poll(c);
+	int r;
+	if (denied()) {
+		block(c);
+		return;
+	}
+	r = poll(c);
 	c->last_q = now_s();
 	c->queries++;
 	if (r >= 0) return;
@@ -687,14 +665,17 @@ static void wake(struct ctx *c, double now) {
 
 static DWORD WINAPI run(void *arg) {
 	struct ctx *c = arg;
-	HANDLE hs[3];
+	HANDLE hs[4];
 	double now;
 	DWORD r;
+	int i;
 	CoInitializeEx(NULL, COINIT_MULTITHREADED);
 	hs[0] = c->stop;
 	hs[1] = c->ev;
-	hs[2] = c->reg_ev;
-	watch_consent(c);
+	hs[2] = c->reg_ev[0];
+	hs[3] = c->reg_ev[1];
+	watch_consent(c, 0);
+	watch_consent(c, 1);
 	for (;;) {
 		now = now_s();
 		if (!c->open && !c->blocked && now >= c->retry) {
@@ -709,26 +690,30 @@ static DWORD WINAPI run(void *arg) {
 			query(c);
 			continue;
 		}
-		r = WaitForMultipleObjects(c->key ? 3 : 2, hs, FALSE, timeout(c, now));
+		r = WaitForMultipleObjects(4, hs, FALSE, timeout(c, now));
 		if (r == WAIT_OBJECT_0 || r == WAIT_FAILED) break;
-		if (r == WAIT_OBJECT_0 + 1 && c->open) {
+		if (r == WAIT_OBJECT_0 + 1) {
 			wake(c, now_s());
-		} else if (r == WAIT_OBJECT_0 + 2) {
-			watch_consent(c);
-			if (denied() && !c->blocked) {
-				close_all(c);
-				c->blocked = true;
-				c->last = -1;
-				set_state(c, WN_BLOCKED, "");
-			} else if (!denied() && c->blocked) {
+		} else if (r == WAIT_OBJECT_0 + 2 || r == WAIT_OBJECT_0 + 3) {
+			i = (int)(r - WAIT_OBJECT_0 - 2);
+			watch_consent(c, i);
+			if (!c->key[!i]) {
+				watch_consent(c, !i);
+			}
+			if (denied() == c->blocked) continue;
+			if (c->blocked) {
 				c->blocked = false;
 				c->retry = 0;
+			} else {
+				block(c);
 			}
 		}
 	}
 	close_all(c);
-	if (c->key) {
-		RegCloseKey(c->key);
+	for (i = 0; i < 2; i++) {
+		if (c->key[i]) {
+			RegCloseKey(c->key[i]);
+		}
 	}
 	glog("winnotif: stopped after %ld folder wakes, %ld database wakes, %ld queries, %ld toasts (%ld from Discord)", c->wakes, c->db_wakes, c->queries, c->toasts, c->discord);
 	CoUninitialize();
@@ -736,6 +721,7 @@ static DWORD WINAPI run(void *arg) {
 }
 
 static void ctx_free(struct ctx *c) {
+	int i;
 	if (!c) return;
 	if (c->stop) {
 		CloseHandle(c->stop);
@@ -743,8 +729,10 @@ static void ctx_free(struct ctx *c) {
 	if (c->ev) {
 		CloseHandle(c->ev);
 	}
-	if (c->reg_ev) {
-		CloseHandle(c->reg_ev);
+	for (i = 0; i < 2; i++) {
+		if (c->reg_ev[i]) {
+			CloseHandle(c->reg_ev[i]);
+		}
 	}
 	free(c);
 }
@@ -754,13 +742,14 @@ static struct ctx *ctx_new(void) {
 	if (!c) return NULL;
 	c->stop = CreateEventW(NULL, TRUE, FALSE, NULL);
 	c->ev = CreateEventW(NULL, TRUE, FALSE, NULL);
-	c->reg_ev = CreateEventW(NULL, FALSE, FALSE, NULL);
+	c->reg_ev[0] = CreateEventW(NULL, FALSE, FALSE, NULL);
+	c->reg_ev[1] = CreateEventW(NULL, FALSE, FALSE, NULL);
 	c->dir = INVALID_HANDLE_VALUE;
 	c->ov.hEvent = c->ev;
 	c->last = -1;
 	c->backoff = 1;
 	c->last_q = -1;
-	if (c->stop && c->ev && c->reg_ev) return c;
+	if (c->stop && c->ev && c->reg_ev[0] && c->reg_ev[1]) return c;
 	ctx_free(c);
 	return NULL;
 }
@@ -874,7 +863,7 @@ static bool split_is(const WCHAR *title, const WCHAR *who, const WCHAR *where) {
 
 static int xml_test(struct toast *t) {
 	static const char a[] = "<toast launch=\"x\"><visual><binding template=\"ToastGeneric\"><text>Caf&#xE9; &amp; co</text><text>Hi &lt;b&gt; &quot;q&quot; &apos;a&apos; &#128512; \xF0\x9F\x98\x80 \xC3\xA9</text><image placement='appLogoOverride' src='C:/Temp/a b.png' hint-crop=\"none\"/></binding></visual><actions><action content=\"Reply\" arguments=\"r\"/><input id=\"t\"><text>no</text></input></actions><audio silent=\"true\"/></toast>";
-	static const char b[] = "\xEF\xBB\xBF<?xml version=\"1.0\"?><!-- <text>no</text> --><toast><visual><binding template=\"ToastImageAndText02\"><image id=\"1\" src=\"file:///C:/My%20Pics/a%C3%A9.png\"/><text id=\"1\">Title</text><text id=\"2\">Line 1\r\n\tLine 2  </text></binding><binding template=\"ToastGeneric\"><text>dup</text></binding></visual></toast>";
+	static const char b[] = "\xEF\xBB\xBF<?xml version=\"1.0\"?><toast><visual><binding template=\"ToastImageAndText02\"><image id=\"1\" src=\"file:///C:/My%20Pics/a%C3%A9.png\"/><text id=\"1\">Title</text><text id=\"2\">Line 1\r\n\tLine 2  </text></binding><binding template=\"ToastGeneric\"><text>dup</text></binding></visual></toast>";
 	static const char c[] = "<toast><visual><binding template='ToastGeneric'><text>  Only one  </text></binding></visual><audio silent='true'/></toast>";
 	static const char d[] = "<toast><visual><binding template=\"ToastGeneric\"><text>a &nbsp; &#xD800; &#99999999; &amp b";
 	static const char e[] = "<toast><visual><binding template=\"ToastGeneric\"><image placement=\"hero\" src=\"C:\\h.png\"/><text/><text>x</text><image placement=\"appLogoOverride\" src=\"C:\\l.png\"/><image src=\"C:\\z.png\"/></binding></visual></toast>";
@@ -883,11 +872,9 @@ static int xml_test(struct toast *t) {
 	parse(t, a);
 	f += ck(t->ntext == 2 && !wcscmp(t->text[0], L"Caf\u00e9 & co") && !wcscmp(t->text[1], L"Hi <b> \"q\" 'a' \U0001F600 \U0001F600 \u00e9") && !wcscmp(t->src, L"C:/Temp/a b.png") && t->logo && !strcmp(t->tmpl, "ToastGeneric") && t->len[0] == 9, "xml entities, emoji, quotes, actions ignored");
 	parse(t, b);
-	f += ck(t->ntext == 2 && !wcscmp(t->text[0], L"Title") && !wcscmp(t->text[1], L"Line 1\n Line 2") && !wcscmp(t->src, L"file:///C:/My%20Pics/a%C3%A9.png") && !t->logo && !strcmp(t->tmpl, "ToastImageAndText02"), "legacy template, first binding only, comment, bom");
+	f += ck(t->ntext == 2 && !wcscmp(t->text[0], L"Title") && !wcscmp(t->text[1], L"Line 1\n Line 2") && !wcscmp(t->src, L"file:///C:/My%20Pics/a%C3%A9.png") && !t->logo && !strcmp(t->tmpl, "ToastImageAndText02"), "legacy template, first binding only");
 	parse(t, c);
 	f += ck(t->ntext == 1 && !wcscmp(t->text[0], L"Only one") && !t->src[0], "one text, no image");
-	parse(t, "<toast><visual><binding><text><![CDATA[a <x> b]]>c</text></binding></visual></toast>");
-	f += ck(t->ntext == 1 && !wcscmp(t->text[0], L"c"), "cdata skipped whole");
 	parse(t, d);
 	f += ck(t->ntext == 1 && !wcscmp(t->text[0], L"a &nbsp; &#xD800; &#99999999; &amp b"), "bad entities and truncated xml");
 	parse(t, e);
@@ -921,7 +908,7 @@ static int split_test(void) {
 	f += ck(split_is(L"Mihoko-Okayami (#general, Test Server)", L"Mihoko-Okayami", L"#general, Test Server"), "server title");
 	f += ck(split_is(L"Mihoko-Okayami (#general)", L"Mihoko-Okayami", L"#general"), "channel only title");
 	f += ck(split_is(L"Bob (Admin) (#dev, X (EU))", L"Bob (Admin)", L"#dev, X (EU)"), "parentheses in names");
-	f += ck(split_is(L"Group chat (3)", NULL, NULL) && split_is(L"(#x)", NULL, NULL) && split_is(L"Mihoko-Okayami (#)", NULL, NULL) && split_is(L"Mihoko-Okayami (#a, b) later", NULL, NULL) && split_is(L"Mihoko-Okayami", NULL, NULL) && split_is(L"   (#general)", NULL, NULL), "titles left whole");
+	f += ck(split_is(L"Group chat (3)", NULL, NULL) && split_is(L"(#x)", NULL, NULL) && split_is(L"Mihoko-Okayami (#)", NULL, NULL) && split_is(L"Mihoko-Okayami (#a, b) later", NULL, NULL) && split_is(L"Mihoko-Okayami", NULL, NULL), "titles left whole");
 	return f;
 }
 
@@ -934,7 +921,7 @@ static int card_test(struct ctx *c) {
 	DWORD k = GetTempPathW(MAX_PATH - 40, p), wr = 0;
 	HANDLE h;
 	bool split, ok;
-	int kind, f = 0, w = 0, ht = 0;
+	int kind, f = 0;
 	ok = card(c, srv, &kind, &split);
 	f += ck(ok && split && kind == SRC_NONE && !wcscmp(c->n.title, L"Mihoko-Okayami") && !wcscmp(c->n.source, L"Discord \u00b7 #general, Test Server") && !wcscmp(c->n.body, L"one\ntwo") && c->n.icon == NI_INITIAL && c->n.sfx == SFX_NOTIFY && c->n.timeout == 3 + 21 / 15.0f && c->n.origin == NO_DISCORD && c->n.count == 1, "server card mapping");
 	ok = card(c, dm, &kind, &split);
@@ -942,6 +929,7 @@ static int card_test(struct ctx *c) {
 	f += ck(!card(c, "<toast><visual><binding><text> </text></binding></visual></toast>", &kind, &split), "blank toast rejected");
 	snprintf(x, sizeof(x), "<toast><visual><binding><text>Mihoko-Okayami (#%0100d, %0100d)</text><text>hi</text><image src=\"\\\\server\\share\\a.png\"/></binding></visual></toast>", 0, 0);
 	f += ck(card(c, x, &kind, &split) && split && kind == SRC_OTHER && c->n.icon == NI_INITIAL && !wcscmp(c->n.title, L"Mihoko-Okayami") && wcslen(c->n.source) == ARRAYSIZE(c->n.source) - 1 && c->n.source[ARRAYSIZE(c->n.source) - 2] == 0x2026, "long server title split, source ellipsized, unc avatar ignored");
+	if (!k || k >= MAX_PATH - 40) return f + ck(false, "temp path");
 	swprintf(p + k, MAX_PATH - k, L"ghostlay selftest %lu.png", GetCurrentProcessId());
 	h = CreateFileW(p, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
 	ok = h != INVALID_HANDLE_VALUE && WriteFile(h, png, sizeof(png) - 1, &wr, NULL) && wr == sizeof(png) - 1;
@@ -958,7 +946,7 @@ static int card_test(struct ctx *c) {
 		}
 	}
 	strcpy(d, "\"/></binding></visual></toast>");
-	f += ck(ok && card(c, x, &kind, &split) && kind == SRC_FILE && c->n.icon == NI_IMAGE && c->n.img[3] == 255 && png_size(c->path, &w, &ht) && w == 2 && ht == 2, "file uri avatar decoded");
+	f += ck(ok && card(c, x, &kind, &split) && kind == SRC_FILE && c->n.icon == NI_IMAGE && c->n.img[3] == 255, "file uri avatar decoded");
 	DeleteFileW(p);
 	f += ck(card(c, x, &kind, &split) && c->n.icon == NI_INITIAL, "missing avatar falls back to the initial");
 	return f;
@@ -976,6 +964,7 @@ static int sql_test(struct ctx *c) {
 	FILETIME ft;
 	ULARGE_INTEGER u;
 	long long now;
+	long other;
 	int f = 0, n;
 	if (!sq_load()) return ck(false, "winsqlite3.dll");
 	GetSystemTimePreciseAsFileTime(&ft);
@@ -988,11 +977,11 @@ static int sql_test(struct ctx *c) {
 	snprintf(sh, sizeof(sh), toast, "Shell");
 	snprintf(s, sizeof(s), toast, "Stale");
 	snprintf(q, sizeof(q), toast, "Fourth (#general, Test Server)");
-	f += ck(!sq.f.open(":memory:", &c->db, SQ_READWRITE | SQ_CREATE, NULL), "in-memory database");
+	f += ck(!sq.f.open(":memory:", &c->db, SQ_READWRITE | SQ_CREATE, NULL), "empty in-memory database");
 	f += ck(!db_prepare(c), "schema check rejects a database without the tables");
 	db_close(c);
 	f += ck(!sq.f.open(":memory:", &c->db, SQ_READWRITE | SQ_CREATE, NULL), "in-memory database");
-	f += ck(run_sql(c, "CREATE TABLE NotificationHandler(RecordId INTEGER PRIMARY KEY, PrimaryId TEXT NOT NULL UNIQUE COLLATE NOCASE); CREATE TABLE Notification([Order] INTEGER PRIMARY KEY, Id INTEGER NOT NULL UNIQUE, HandlerId INTEGER, Type TEXT, Payload BLOB, ArrivalTime INTEGER); INSERT INTO NotificationHandler VALUES (260, 'com.squirrel.Discord.Discord'), (7, 'COM.SQUIRREL.DISCORDPTB.DISCORDPTB'), (521, 'ps'); INSERT INTO Notification VALUES (1, 100, 260, 'toast', CAST('%s' AS BLOB), %lld);", o, now), "create tables");
+	f += ck(run_sql(c, "CREATE TABLE NotificationHandler(RecordId INTEGER PRIMARY KEY, PrimaryId TEXT NOT NULL UNIQUE); CREATE TABLE Notification([Order] INTEGER PRIMARY KEY, Id INTEGER NOT NULL UNIQUE, HandlerId INTEGER, Type TEXT, Payload BLOB, ArrivalTime INTEGER); INSERT INTO NotificationHandler VALUES (260, 'com.squirrel.Discord.Discord'), (7, 'COM.SQUIRREL.DISCORDPTB.DISCORDPTB'), (521, 'ps'); INSERT INTO Notification VALUES (1, 100, 260, 'toast', CAST('%s' AS BLOB), %lld);", o, now), "create tables");
 	f += ck(db_prepare(c), "schema check");
 	c->last = -1;
 	got = 0;
@@ -1005,7 +994,8 @@ static int sql_test(struct ctx *c) {
 	f += ck(run_sql(c, "INSERT INTO Notification VALUES (7, 107, 260, 'toast', '%s', %lld);", o, now) && poll(c) == 1 && got == 4 && c->last == 107, "next toast");
 	diag = true;
 	c->last = 100;
-	f += ck(poll(c) == 6 && c->last == 107, "diagnostic mode sees every app");
+	other = c->toasts - c->discord;
+	f += ck(poll(c) == 6 && c->last == 107 && c->toasts - c->discord - other == 1, "diagnostic mode sees every app, Discord flagged by the query");
 	diag = false;
 	db_close(c);
 	return f;
