@@ -1327,6 +1327,33 @@ bool notif_render_card(const struct notif *n, float f, const WCHAR *path) {
 	return ok;
 }
 
+static int lang_cards(struct gx_tex *t, const WCHAR *dir) {
+	static const struct { int icon, kind, dev, role, pct; } c[] = { { NI_BATTERY, NK_CRITICAL, BD_TRACKER + 2, BR_RIGHT_SHOULDER, 15 }, { NI_BATTERY, NK_NORMAL, BD_LEFT, BR_NONE, 35 }, { NI_CHARGE_ON, NK_NORMAL, BD_HMD, BR_NONE, 47 }, { NI_CHARGE_OFF, NK_NORMAL, BD_TRACKER + 10, BR_NONE, 100 }, { NI_CHARGE_OFF, NK_NORMAL, BD_TRACKER, BR_HANDED, 80 } };
+	int saved = g_cfg.lang, count = 0, l, i;
+	WCHAR path[MAX_PATH];
+	gx_guard = true;
+	for (l = 0; l < LANG_COUNT; l++) {
+		g_cfg.lang = l;
+		for (i = 0; i < (int)ARRAYSIZE(c); i++) {
+			test_card(&cur);
+			cur.icon = c[i].icon;
+			cur.kind = c[i].kind;
+			cur.bat_dev = c[i].dev;
+			cur.bat_role = c[i].role;
+			cur.bat_pct = c[i].pct;
+			layout(&cur);
+			if (!draw(t, &cur, NULL, 0.6f)) continue;
+			if (!i && (l == LANG_DE || l == LANG_JA || l == LANG_RU)) {
+				swprintf(path, MAX_PATH, L"%ls\\notif-alert-%ls.png", dir, lang_codes[l]);
+				count += gx_save_png(t, path);
+			}
+		}
+	}
+	gx_guard = false;
+	g_cfg.lang = saved;
+	return count;
+}
+
 int notif_render_samples(const WCHAR *dir) {
 	const struct sample_card *s;
 	struct gx_tex *t = gx_tex_new(TW, TH);
@@ -1355,6 +1382,7 @@ int notif_render_samples(const WCHAR *dir) {
 			count++;
 		}
 	}
+	count += lang_cards(t, dir);
 	gx_tex_free(t);
 	gx_bmp_free(b);
 	return count;

@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <windows.h>
 
-enum { LANG_EN, LANG_FR, LANG_COUNT };
+enum { LANG_EN, LANG_FR, LANG_DE, LANG_ES, LANG_ES419, LANG_IT, LANG_PT, LANG_NL, LANG_DA, LANG_NB, LANG_SV, LANG_FI, LANG_HU, LANG_PL, LANG_RU, LANG_UK, LANG_JA, LANG_KO, LANG_ZH_HANS, LANG_ZH_HANT, LANG_COUNT };
 
 enum str_id {
 	S_APP_NAME, S_CONFIGURATION, S_RESET, S_DEFAULT, S_BEHAVIOR, S_VOLUME, S_HEADSET,
@@ -22,11 +22,14 @@ enum str_id {
 	S_COUNT
 };
 
+extern const WCHAR *const lang_codes[LANG_COUNT];
+
 const WCHAR *tr(enum str_id id);
 const WCHAR *tr_n(enum str_id one, int n);
 const WCHAR *lang_native_name(int lang);
 const WCHAR *lang_locale(void);
 const WCHAR *lang_locale_of(int l);
+int lang_pick(const WCHAR *list);
 void fmt_time(WCHAR *b, int n, const SYSTEMTIME *t, bool h24);
 const WCHAR *fmt_ampm(const SYSTEMTIME *t);
 bool lang_ampm_first(int l);

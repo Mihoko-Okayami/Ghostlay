@@ -71,6 +71,7 @@ int gx_font(enum gx_family f, float size, int weight);
 float gx_text(int font, const WCHAR *s, float x, float y, float w, float h, struct gx_color c, int flags);
 float gx_measure(int font, const WCHAR *s, float w, int flags, int *lines);
 void gx_ink(int font, const WCHAR *s, int flags, float *l, float *r);
+void gx_locale(const WCHAR *loc);
 float gx_badge_w(const WCHAR *s, float h);
 void gx_badge(const WCHAR *s, float x, float y, float h, struct gx_color bg, struct gx_color fg);
 float gx_baseline(int font);
@@ -98,6 +99,9 @@ uint32_t col_hsv(float h, float s, float v);
 void col_to_hsv(uint32_t rgb, float *h, float *s, float *v);
 
 #ifdef GL_TESTS
+extern bool gx_guard;
+extern int gx_overflows;
+
 bool gx_save_png(struct gx_tex *t, const WCHAR *path);
 #endif
 

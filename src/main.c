@@ -411,13 +411,17 @@ static int render(const WCHAR *dir) {
 	CreateDirectoryW(full, NULL);
 	to_utf8(full, u, sizeof(u));
 	if (!gfx_init(0, true)) return 1;
+	gx_overflows = 0;
 	a = watch_render_samples(full);
 	b = notif_render_samples(full);
 	c = panel_render_samples(full);
 	d = winnotif_render_samples(full);
 	glog("render to %s: watch %d, notifications %d, panel %d, discord %d", u, a, b, c, d);
+	if (gx_overflows) {
+		glog("render: %d texts do not fit their frame", gx_overflows);
+	}
 	gfx_shutdown();
-	return !a || !b || !c || !d;
+	return !a || !b || !c || !d || gx_overflows;
 }
 
 static int selftest(void) {

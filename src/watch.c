@@ -979,6 +979,7 @@ bool watch_update(double dt) {
 	if (w.cfg_gen != g_cfg_gen) {
 		w.cfg_gen = g_cfg_gen;
 		w.dirty = true;
+		w.title_w = gx_measure(gx_font(GF_DISPLAY, 22, 600), w.m.title, 0, 0, NULL);
 		ovl_width(&w.ov, 0.132f * g_cfg.watch_size / 100);
 		w.clip = cosf(g_cfg.watch_angle * DEG);
 	}
@@ -1153,6 +1154,50 @@ static int dnd_shots(struct gx_tex *t, struct view *v, struct bat_snap *b, struc
 	return n;
 }
 
+static int lang_shots(struct gx_tex *t, struct view *v, struct bat_snap *b, const WCHAR *dir) {
+	WCHAR nm[32];
+	int n = 0, l, k, i;
+	b->ntrk = BR_COUNT;
+	for (i = 0; i < BR_COUNT; i++) {
+		b->trk[i] = (struct bat_dev){ .present = true, .known = i != BR_CAMERA - 1, .pct = 0.9f - 0.05f * i, .idx = (TrackedDeviceIndex_t)(3 + i), .role = (i + 1) % BR_COUNT };
+	}
+	bat_summary(b);
+	v->card = v->popup = true;
+	gx_guard = true;
+	for (l = 0; l < LANG_COUNT; l++) {
+		g_cfg.lang = l;
+		for (k = T_DND; k <= T_GEAR; k++) {
+			v->hover = k;
+			for (v->scroll = 0; v->scroll <= 6; v->scroll += 3) {
+				draw(t, v);
+			}
+		}
+		v->hover = T_NONE;
+		v->scroll = 0;
+		v->popup = false;
+		v->hist = true;
+		v->hn = 0;
+		draw(t, v);
+		v->hn = SAMPLE_HISTORY;
+		v->missed = 12;
+		v->badge = L"9+";
+		draw(t, v);
+		v->missed = 0;
+		v->badge = L"";
+		v->hist = false;
+		v->hn = SAMPLES;
+		v->popup = true;
+		if (l == LANG_DE || l == LANG_JA || l == LANG_RU) {
+			swprintf(nm, 32, L"popup-%ls", lang_codes[l]);
+			n += shot(t, v, b, dir, nm);
+		}
+	}
+	gx_guard = false;
+	v->popup = false;
+	sample_bat(b);
+	return n;
+}
+
 int watch_render_samples(const WCHAR *dir) {
 	static uint8_t px[ICON_PX * ICON_PX * 4];
 	static struct notif_hist rows[SAMPLES];
@@ -1297,6 +1342,7 @@ int watch_render_samples(const WCHAR *dir) {
 		v.st.wDay = 30;
 		v.st.wMonth = 9;
 		n += shot(t, &v, &b, dir, L"1000-wednesday");
+		n += lang_shots(t, &v, &b, dir);
 		g_cfg = keep;
 	} else {
 		glog("watch: sample texture creation failed");
@@ -1662,7 +1708,7 @@ int watch_selftest(void) {
 		memcpy(g_cfg.bat_tiers, tiers[col[i].set], sizeof(g_cfg.bat_tiers));
 		b = (struct bat_snap){ .ntrk = 4 };
 		for (j = 0; j < 4; j++) {
-			b.trk[j] = (struct bat_dev){ true, col[i].pct[j] >= 0, (col[i].chg >> j & 1) != 0, fmaxf(col[i].pct[j], 0) / 100.0f, (TrackedDeviceIndex_t)(3 + j), BR_NONE };
+			b.trk[j] = (struct bat_dev){ .present = true, .known = col[i].pct[j] >= 0, .charging = (col[i].chg >> j & 1) != 0, .pct = fmaxf(col[i].pct[j], 0) / 100.0f, .idx = (TrackedDeviceIndex_t)(3 + j), .role = BR_NONE };
 		}
 		bat_summary(&b);
 		trk_cell(&b, &p, &lv, &chg);

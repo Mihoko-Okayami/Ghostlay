@@ -26,6 +26,7 @@
 #define NGEO 16
 #define NGRAD 8
 #define GT_ALIGN 3
+#define GT_NLINES(f) ((f) >> 8 & 255)
 #define DEV_FLAGS (D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS)
 #define RETRY_S 2
 
@@ -63,6 +64,7 @@ struct font {
 
 struct lay {
 	IDWriteTextLayout *l;
+	const WCHAR *loc;
 	uint64_t key;
 	int len, font, flags;
 	float w, h;
@@ -147,6 +149,7 @@ static struct font fonts[NFONT];
 static int nfonts;
 static struct lay lays[NLAY];
 static int font_lang = -1;
+static const WCHAR *text_loc;
 static uint32_t lay_tick;
 static struct geo geos[NGEO];
 static uint32_t geo_tick;
@@ -868,7 +871,7 @@ static struct lay *layout(int font, const WCHAR *s, float w, int flags) {
 	key = fnv(s, n * sizeof(*s), fnv(&w, sizeof(w), FNV0 ^ (uint64_t)font << 32 ^ (uint32_t)flags));
 	for (i = 0; i < NLAY; i++) {
 		e = &lays[i];
-		if (e->l && e->key == key && e->len == n && e->font == font && e->flags == flags && e->w == w) {
+		if (e->l && e->key == key && e->len == n && e->loc == text_loc) {
 			e->used = ++lay_tick;
 			return e;
 		}
@@ -879,6 +882,9 @@ static struct lay *layout(int font, const WCHAR *s, float w, int flags) {
 	rel(&v->l);
 	if (FAILED(IDWriteFactory_CreateTextLayout(dw, s, n, f->fmt, w > 0 ? w : 1e6f, 1e6f, &v->l))) return NULL;
 	all = (DWRITE_TEXT_RANGE){ 0, (UINT32)n };
+	if (text_loc) {
+		IDWriteTextLayout_SetLocaleName(v->l, text_loc, all);
+	}
 	al = flags & GT_ALIGN;
 	IDWriteTextLayout_SetTextAlignment(v->l, w > 0 && al == GT_CENTER ? DWRITE_TEXT_ALIGNMENT_CENTER : w > 0 && al == GT_RIGHT ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
 	IDWriteTextLayout_SetWordWrapping(v->l, flags & GT_WRAP ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
@@ -893,6 +899,7 @@ static struct lay *layout(int font, const WCHAR *s, float w, int flags) {
 		IDWriteTextLayout1_Release(l1);
 	}
 	v->key = key;
+	v->loc = text_loc;
 	v->len = n;
 	v->font = font;
 	v->flags = flags;
@@ -907,7 +914,7 @@ static void lay_height(struct lay *e, float h) {
 	int lines;
 	if (e->h == h) return;
 	f = &fonts[e->font];
-	lines = e->flags >> 8 & 255;
+	lines = GT_NLINES(e->flags);
 	e->h = h;
 	if (h > 0) {
 		IDWriteTextLayout_SetLineSpacing(e->l, DWRITE_LINE_SPACING_METHOD_UNIFORM, h, (h - f->asc - f->desc) / 2 + f->asc);
@@ -917,11 +924,36 @@ static void lay_height(struct lay *e, float h) {
 	IDWriteTextLayout_SetMaxHeight(e->l, lines && h > 0 ? lines * h + 0.5f : 1e6f);
 }
 
+#ifdef GL_TESTS
+bool gx_guard;
+int gx_overflows;
+
+static void guard(int font, const WCHAR *s, float w, int flags) {
+	int ml = GT_NLINES(flags), lines = 0;
+	char u[256];
+	bool over;
+	if (!gx_guard || !(flags & GT_ELLIPSIS) || w <= 0) return;
+	if (flags & GT_WRAP) {
+		gx_measure(font, s, w, flags & ~(GT_ELLIPSIS | GT_LINES(255)), &lines);
+		over = ml && lines > ml;
+	} else {
+		over = gx_measure(font, s, 0, flags & ~(GT_ELLIPSIS | GT_ALIGN | GT_LINES(255)), NULL) > w + 0.5f;
+	}
+	if (!over) return;
+	gx_overflows++;
+	to_utf8(s, u, sizeof(u));
+	glog("text does not fit in %.0f px: %s", w, u);
+}
+#endif
+
 float gx_text(int font, const WCHAR *s, float x, float y, float w, float h, struct gx_color c, int flags) {
 	struct lay *e;
 	DWRITE_TEXT_METRICS m;
 	int al;
 	if (!drawing || !s || !*s) return 0;
+#ifdef GL_TESTS
+	guard(font, s, w, flags);
+#endif
 	e = layout(font, s, w, flags);
 	if (!e) return 0;
 	lay_height(e, h);
@@ -945,7 +977,7 @@ float gx_measure(int font, const WCHAR *s, float w, int flags, int *lines) {
 		return 0;
 	}
 	if (lines) {
-		ml = flags >> 8 & 255;
+		ml = GT_NLINES(flags);
 		*lines = ml && (int)m.lineCount > ml ? ml : (int)m.lineCount;
 	}
 	return flags & GT_TRAIL ? m.widthIncludingTrailingWhitespace : m.width;
@@ -958,6 +990,10 @@ void gx_ink(int font, const WCHAR *s, int flags, float *l, float *r) {
 	bool ok = e && SUCCEEDED(IDWriteTextLayout_GetOverhangMetrics(e->l, &o));
 	*l = ok ? -o.left : 0;
 	*r = ok ? w + o.right : w;
+}
+
+void gx_locale(const WCHAR *loc) {
+	text_loc = loc;
 }
 
 float gx_badge_w(const WCHAR *s, float h) {

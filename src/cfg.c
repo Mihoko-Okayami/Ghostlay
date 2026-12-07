@@ -41,12 +41,11 @@ struct range {
 };
 
 static const WCHAR *const sections[] = { L"general", L"watch", L"notifications", L"battery" };
-static const WCHAR *const langs[] = { L"en", L"fr" };
 static const WCHAR *const wrists[] = { L"left", L"right" };
 static const WCHAR *const devices[] = { L"headset", L"controllers", L"trackers" };
 
 static const struct field fields[] = {
-	E(0, "language", T_ENUM, lang, langs),
+	E(0, "language", T_ENUM, lang, lang_codes),
 	F(0, "autolaunch", T_BOOL, autolaunch),
 	E(1, "wrist", T_ENUM, wrist, wrists),
 	F(1, "size", T_INT, watch_size),
@@ -272,21 +271,12 @@ bool cfg_clock24(void) {
 	return k > 0;
 }
 
-static int lang_pick(LANGID id, const WCHAR *loc) {
-	if (id) return PRIMARYLANGID(id) == LANG_FRENCH ? LANG_FR : LANG_EN;
-	return !_wcsnicmp(loc, L"fr", 2) && (!loc[2] || loc[2] == L'-') ? LANG_FR : LANG_EN;
-}
-
 static void first_launch(struct cfg *c) {
-	WCHAR loc[LOCALE_NAME_MAX_LENGTH];
-	LANGID id = GetUserDefaultUILanguage();
-	loc[0] = 0;
-	if (!id && !GetUserDefaultLocaleName(loc, LOCALE_NAME_MAX_LENGTH)) {
-		loc[0] = 0;
-	}
-	c->lang = lang_pick(id, loc);
+	WCHAR list[1024];
+	ULONG num = 0, sz = ARRAYSIZE(list);
+	c->lang = GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &num, list, &sz) ? lang_pick(list) : LANG_EN;
 	c->clock24 = cfg_clock24();
-	glog("first launch: UI language %04X, language %s, %d h clock", id, c->lang == LANG_FR ? "fr" : "en", c->clock24 ? 24 : 12);
+	glog("first launch: language %ls, %d h clock", lang_codes[c->lang], c->clock24 ? 24 : 12);
 }
 
 static bool cfg_read(const WCHAR *path, struct cfg *c) {
@@ -368,23 +358,15 @@ void cfg_flush(void) {
 #ifdef GL_TESTS
 int cfg_selftest(void) {
 	static const struct { const WCHAR *f; int want; } tf[] = { { L"HH:mm", 1 }, { L"H:mm", 1 }, { L"h:mm tt", 0 }, { L"hh:mm tt", 0 }, { L"tt h:mm", 0 }, { L"'H'h:mm", 0 }, { L"HH' h 'mm", 1 }, { L"H' h 'mm", 1 }, { L"'h'H:mm", 1 }, { L"mm:ss", -1 }, { L"", -1 } };
-	static const struct { LANGID id; const WCHAR *loc; int want; } tl[] = { { 0x040C, L"", LANG_FR }, { 0x0C0C, L"", LANG_FR }, { 0x100C, L"en-US", LANG_FR }, { 0x0409, L"fr-FR", LANG_EN }, { 0x0407, L"", LANG_EN }, { 0, L"fr-BE", LANG_FR }, { 0, L"fr", LANG_FR }, { 0, L"fil-PH", LANG_EN }, { 0, L"en-US", LANG_EN }, { 0, L"", LANG_EN } };
 	WCHAR p[MAX_PATH], fa[256], fb[256];
 	char ua[256], ub[256];
 	DWORD n;
-	struct cfg a = { .lang = LANG_FR, .wrist = WRIST_RIGHT, .watch_size = 115, .watch_opacity = 45, .watch_angle = 95, .clock24 = true, .accent = 0x7CC8FF, .notif_dist = 0.8f, .notif_angle = 10, .notif_hoff = 0.12f, .notif_size = 150, .dur_min = 3, .dur_max = 20, .notif_volume = 40, .bat_volume = 85, .udp_port = 42100, .bat_ntiers = 2, .bat_tiers = { 40, 10 }, .bat_devices = BDEV_HMD | BDEV_TRK, .bat_charge = true }, b;
+	struct cfg a = { .lang = LANG_ZH_HANT, .wrist = WRIST_RIGHT, .watch_size = 115, .watch_opacity = 45, .watch_angle = 95, .clock24 = true, .accent = 0x7CC8FF, .notif_dist = 0.8f, .notif_angle = 10, .notif_hoff = 0.12f, .notif_size = 150, .dur_min = 3, .dur_max = 20, .notif_volume = 40, .bat_volume = 85, .udp_port = 42100, .bat_ntiers = 2, .bat_tiers = { 40, 10 }, .bat_devices = BDEV_HMD | BDEV_TRK, .bat_charge = true }, b;
 	int fail = 0, i;
 	for (i = 0; i < (int)ARRAYSIZE(tf); i++) {
 		if (clock_kind(tf[i].f) != tf[i].want) {
 			to_utf8(tf[i].f, ua, sizeof(ua));
 			glog("cfg: time format \"%s\" gives %d, expected %d", ua, clock_kind(tf[i].f), tf[i].want);
-			fail++;
-		}
-	}
-	for (i = 0; i < (int)ARRAYSIZE(tl); i++) {
-		if (lang_pick(tl[i].id, tl[i].loc) != tl[i].want) {
-			to_utf8(tl[i].loc, ua, sizeof(ua));
-			glog("cfg: language for %04X \"%s\" is %d, expected %d", tl[i].id, ua, lang_pick(tl[i].id, tl[i].loc), tl[i].want);
 			fail++;
 		}
 	}

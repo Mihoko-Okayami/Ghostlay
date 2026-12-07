@@ -615,13 +615,17 @@ static void lang_name(int l, float x, float y, float w, float h, struct gx_color
 	WCHAR a[48];
 	float n;
 	if (!p) {
+		gx_locale(lang_locale_of(l));
 		text(F_T22B, s, x, y, w, h, c, GT_ELLIPSIS);
+		gx_locale(NULL);
 		return;
 	}
 	swprintf(a, ARRAYSIZE(a), L"%.*ls", (int)(p - s), s);
+	gx_locale(lang_locale_of(l));
 	n = tw(F_T22B, a, 0);
 	text(F_T22B, a, x, y, fminf(n, w) + 1, h, c, GT_ELLIPSIS);
 	text(F_T18, p, x + n, y + gx_baseline(fnt[F_T22B]) - gx_baseline(fnt[F_T18]), w - n, h, sub, GT_ELLIPSIS);
+	gx_locale(NULL);
 }
 
 static void lang_btn(float x, float y) {
@@ -1696,19 +1700,75 @@ static int shot(const WCHAR *dir, const WCHAR *name, bool end) {
 		scroll = smax;
 		draw();
 	}
+	if (!dir) return 0;
 	swprintf(p, MAX_PATH, L"%ls\\panel-%ls.png", dir, name);
 	return gx_save_png(tex, p);
+}
+
+static void guard_pass(void) {
+	static const int pages[] = { PG_GENERAL, PG_WATCH, PG_COLOR, PG_CARDS, PG_NOTIF, PG_ALERTS }, udps[] = { UDP_OFF, UDP_STARTING, UDP_IN_USE, UDP_ERROR }, wns[] = { WN_STARTING, WN_BLOCKED, WN_UNAVAILABLE };
+	static const struct { int page, w; } opens[] = { { PG_GENERAL, W_LANG }, { PG_NOTIF, W_PORT }, { PG_COLOR, W_HTML }, { PG_ALERTS, W_TIER }, { PG_ALERTS, W_TIER_ADD } };
+	uint32_t acc = g_cfg.accent;
+	int l, i;
+	gx_guard = true;
+	wcscpy(udp.owner, L"OVR Toolkit");
+	for (l = 0; l < LANG_COUNT; l++) {
+		g_cfg.lang = l;
+		g_cfg.notif_on = true;
+		for (i = 0; i < (int)ARRAYSIZE(pages); i++) {
+			page = pages[i];
+			shot(NULL, NULL, false);
+		}
+		ghover = true;
+		draw_grab();
+		ghover = false;
+		page = PG_NOTIF;
+		for (i = 0; i < (int)ARRAYSIZE(udps); i++) {
+			udp.state = udps[i];
+			wn = wns[i % (int)ARRAYSIZE(wns)];
+			shot(NULL, NULL, false);
+		}
+		udp.state = UDP_LISTENING;
+		wn = WN_ACTIVE;
+		page = PG_COLOR;
+		g_cfg.accent = 0x303030;
+		sync_hsv();
+		shot(NULL, NULL, false);
+		g_cfg.accent = acc;
+		sync_hsv();
+		for (i = 0; i < (int)ARRAYSIZE(opens); i++) {
+			page = opens[i].page;
+			click(opens[i].w);
+			shot(NULL, NULL, false);
+			dd = false;
+			kp = KP_NONE;
+		}
+		page = PG_ALERTS;
+		click(W_TIER + 1);
+		swprintf(kv, ARRAYSIZE(kv), L"%d", g_cfg.bat_tiers[0]);
+		fresh = false;
+		shot(NULL, NULL, false);
+		kp = KP_NONE;
+		page = PG_NOTIF;
+		g_cfg.notif_on = false;
+		shot(NULL, NULL, false);
+	}
+	udp.owner[0] = 0;
+	gx_guard = false;
 }
 
 int panel_render_samples(const WCHAR *dir) {
 	static const struct { int page, lang, w, ds; bool end; const WCHAR *name; } s[] = {
 		{ PG_GENERAL, LANG_EN, 0, WN_ACTIVE, false, L"general" }, { PG_GENERAL, LANG_EN, W_LANG, WN_ACTIVE, false, L"language" }, { PG_WATCH, LANG_EN, 0, WN_ACTIVE, false, L"watch" }, { PG_WATCH, LANG_EN, 0, WN_ACTIVE, true, L"watch-end" }, { PG_COLOR, LANG_EN, 0, WN_ACTIVE, false, L"colour" },
-		{ PG_CARDS, LANG_EN, 0, WN_ACTIVE, false, L"cards" }, { PG_CARDS, LANG_FR, 0, WN_ACTIVE, false, L"cards-fr" },
+		{ PG_CARDS, LANG_EN, 0, WN_ACTIVE, false, L"cards" }, { PG_CARDS, LANG_FR, 0, WN_ACTIVE, false, L"cards-fr" }, { PG_CARDS, LANG_DE, 0, WN_ACTIVE, false, L"cards-de" }, { PG_CARDS, LANG_JA, 0, WN_ACTIVE, false, L"cards-ja" },
 		{ PG_NOTIF, LANG_EN, 0, WN_ACTIVE, false, L"notifications" }, { PG_NOTIF, LANG_EN, 0, WN_ACTIVE, true, L"notifications-end" }, { PG_ALERTS, LANG_EN, 0, WN_ACTIVE, false, L"alerts" }, { PG_ALERTS, LANG_EN, 0, WN_ACTIVE, true, L"alerts-end" },
 		{ PG_GENERAL, LANG_FR, W_LANG, WN_ACTIVE, false, L"language-fr" }, { PG_WATCH, LANG_FR, 0, WN_ACTIVE, false, L"watch-fr" }, { PG_COLOR, LANG_FR, 0, WN_ACTIVE, false, L"colour-fr" }, { PG_NOTIF, LANG_FR, 0, WN_ACTIVE, true, L"notifications-fr" }, { PG_ALERTS, LANG_FR, 0, WN_ACTIVE, false, L"alerts-fr" },
 		{ PG_NOTIF, LANG_EN, W_PORT, WN_ACTIVE, false, L"keypad-port" }, { PG_COLOR, LANG_EN, W_HTML, WN_ACTIVE, false, L"keypad-hex" }, { PG_ALERTS, LANG_FR, W_TIER + 1, WN_ACTIVE, false, L"keypad-tier-fr" },
 		{ PG_NOTIF, LANG_FR, 0, WN_BLOCKED, true, L"notifications-discord-blocked-fr" }, { PG_NOTIF, LANG_FR, 0, WN_UNAVAILABLE, true, L"notifications-discord-unavailable-fr" }, { PG_NOTIF, LANG_EN, 0, WN_OFF, true, L"notifications-discord-off" },
 		{ PG_NOTIF, LANG_EN, W_NOTIFS, WN_ACTIVE, false, L"notifications-off" }, { PG_NOTIF, LANG_FR, W_NOTIFS, WN_ACTIVE, false, L"notifications-off-fr" }, { PG_ALERTS, LANG_EN, W_ALERTS, WN_ACTIVE, false, L"alerts-off" }, { PG_ALERTS, LANG_FR, W_ALERTS, WN_ACTIVE, false, L"alerts-off-fr" }, { PG_ALERTS, LANG_EN, W_CHARGE, WN_ACTIVE, true, L"alerts-charge-only" },
+		{ PG_GENERAL, LANG_DE, W_LANG, WN_ACTIVE, false, L"language-de" }, { PG_WATCH, LANG_DE, 0, WN_ACTIVE, false, L"watch-de" }, { PG_NOTIF, LANG_DE, 0, WN_ACTIVE, false, L"notifications-de" }, { PG_ALERTS, LANG_DE, 0, WN_ACTIVE, false, L"alerts-de" },
+		{ PG_GENERAL, LANG_JA, 0, WN_ACTIVE, false, L"general-ja" }, { PG_WATCH, LANG_JA, 0, WN_ACTIVE, false, L"watch-ja" }, { PG_NOTIF, LANG_JA, 0, WN_ACTIVE, true, L"notifications-ja" }, { PG_ALERTS, LANG_JA, 0, WN_ACTIVE, false, L"alerts-ja" },
+		{ PG_GENERAL, LANG_RU, 0, WN_ACTIVE, false, L"general-ru" }, { PG_WATCH, LANG_RU, 0, WN_ACTIVE, true, L"watch-ru" }, { PG_NOTIF, LANG_RU, 0, WN_ACTIVE, false, L"notifications-ru" }, { PG_ALERTS, LANG_RU, W_TIER_ADD, WN_ACTIVE, false, L"keypad-add-ru" },
 	};
 	struct cfg saved = g_cfg;
 	WCHAR p[MAX_PATH];
@@ -1735,6 +1795,12 @@ int panel_render_samples(const WCHAR *dir) {
 			click(s[i].w);
 		}
 		n += shot(dir, s[i].name, s[i].end);
+	}
+	dd = false;
+	kp = KP_NONE;
+	g_cfg.discord = true;
+	if (tex) {
+		guard_pass();
 	}
 	g_cfg.lang = LANG_EN;
 	for (i = 0; gtex && i < 2; i++) {
