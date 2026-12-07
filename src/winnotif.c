@@ -62,14 +62,15 @@ struct ctx {
 static const char *const sq_names[] = { "sqlite3_open_v2", "sqlite3_close", "sqlite3_prepare_v2", "sqlite3_finalize", "sqlite3_reset", "sqlite3_step", "sqlite3_bind_int64", "sqlite3_column_int64", "sqlite3_column_blob", "sqlite3_column_bytes", "sqlite3_column_text", "sqlite3_busy_timeout", "sqlite3_exec" };
 static const char *const discord_ids[] = { "com.squirrel.Discord.Discord", "com.squirrel.DiscordPTB.DiscordPTB", "com.squirrel.DiscordCanary.DiscordCanary" };
 static const char *const src_names[] = { "none", "path", "file-uri", "http", "other" };
-static const char *const state_names[] = { "off", "starting", "active", "blocked by the Windows privacy setting", "unavailable" };
+static const char *const state_names[] = { [WN_OFF] = "off", [WN_STARTING] = "starting", [WN_ACTIVE] = "active", [WN_BLOCKED] = "blocked by the Windows privacy setting", [WN_UNAVAILABLE] = "unavailable" };
 static const char q_max[] = "SELECT COALESCE(MAX(Id), 0) FROM Notification";
 static const char q_rows[] = "SELECT n.Id, n.ArrivalTime, n.Payload, h.PrimaryId FROM Notification n JOIN NotificationHandler h ON h.RecordId = n.HandlerId WHERE n.Id > ?1 AND n.Type = 'toast' AND (?2 OR h.PrimaryId IN ('com.squirrel.Discord.Discord', 'com.squirrel.DiscordPTB.DiscordPTB', 'com.squirrel.DiscordCanary.DiscordCanary')) ORDER BY n.Id LIMIT 1";
 static const WCHAR consent_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\userNotificationListener";
 static struct worker wk;
 static HMODULE sq_dll;
 static struct ctx *cx;
-static volatile LONG state;
+static int state;
+static SRWLOCK state_lk = SRWLOCK_INIT;
 static bool want, diag;
 
 static union {
@@ -91,13 +92,6 @@ static union {
 	} f;
 } sq;
 
-static void sq_free(void) {
-	if (sq_dll) {
-		FreeLibrary(sq_dll);
-	}
-	sq_dll = NULL;
-}
-
 static bool sq_load(void) {
 	static bool warned;
 	bool ok;
@@ -113,14 +107,22 @@ static bool sq_load(void) {
 		glog("winnotif: System32 winsqlite3.dll %s", sq_dll ? "lacks a needed function" : "cannot be loaded");
 	}
 	warned |= !ok;
-	if (!ok) {
-		sq_free();
+	if (!ok && sq_dll) {
+		FreeLibrary(sq_dll);
+		sq_dll = NULL;
 	}
 	return ok;
 }
 
-static void set_state(int s, const char *why) {
-	if (InterlockedExchange(&state, s) == s) return;
+static void set_state(const struct ctx *c, int s, const char *why) {
+	bool ch;
+	AcquireSRWLockExclusive(&state_lk);
+	ch = (!c || WaitForSingleObject(c->stop, 0) == WAIT_TIMEOUT) && state != s;
+	if (ch) {
+		state = s;
+	}
+	ReleaseSRWLockExclusive(&state_lk);
+	if (!ch) return;
 	glog("winnotif: %s%s%s%s", state_names[s], why[0] ? " (" : "", why, why[0] ? ")" : "");
 	app_wake();
 }
@@ -612,7 +614,7 @@ static void start(struct ctx *c) {
 	if (denied()) {
 		c->blocked = true;
 		c->last = -1;
-		set_state(WN_BLOCKED, "");
+		set_state(c, WN_BLOCKED, "");
 		return;
 	}
 	c->blocked = false;
@@ -624,12 +626,12 @@ static void start(struct ctx *c) {
 		close_all(c);
 		c->retry = now_s() + c->backoff;
 		c->backoff = c->backoff < 30 ? c->backoff * 2 : 60;
-		set_state(WN_UNAVAILABLE, why);
+		set_state(c, WN_UNAVAILABLE, why);
 		return;
 	}
 	c->backoff = 1;
 	c->open = true;
-	set_state(WN_ACTIVE, "");
+	set_state(c, WN_ACTIVE, "");
 }
 
 static void query(struct ctx *c) {
@@ -644,7 +646,7 @@ static void query(struct ctx *c) {
 	glog("winnotif: query failed (%d), reopening", -r);
 	close_all(c);
 	c->retry = c->last_q + c->backoff;
-	set_state(WN_UNAVAILABLE, "wpndatabase.db read error");
+	set_state(c, WN_UNAVAILABLE, "wpndatabase.db read error");
 }
 
 static DWORD timeout(const struct ctx *c, double now) {
@@ -672,7 +674,7 @@ static void wake(struct ctx *c, double now) {
 		glog("winnotif: the folder watch stopped (%lu)", GetLastError());
 		close_all(c);
 		c->retry = now + c->backoff;
-		set_state(WN_UNAVAILABLE, "the notifications folder cannot be watched");
+		set_state(c, WN_UNAVAILABLE, "the notifications folder cannot be watched");
 		return;
 	}
 	if (!hit) return;
@@ -717,7 +719,7 @@ static DWORD WINAPI run(void *arg) {
 				close_all(c);
 				c->blocked = true;
 				c->last = -1;
-				set_state(WN_BLOCKED, "");
+				set_state(c, WN_BLOCKED, "");
 			} else if (!denied() && c->blocked) {
 				c->blocked = false;
 				c->retry = 0;
@@ -764,44 +766,40 @@ static struct ctx *ctx_new(void) {
 }
 
 static void stop(DWORD ms) {
-	if (!wk.th) return;
 	if (worker_stop(&wk, ms, "winnotif")) {
 		ctx_free(cx);
 	}
-	if (!wk.stuck) {
-		sq_free();
-	}
 	cx = NULL;
-}
-
-void winnotif_init(void) {
-	set_state(WN_OFF, "");
 }
 
 void winnotif_config(bool on) {
 	if (on == want) return;
-	stop(500);
+	stop(STOP_MS);
 	want = on;
 	if (!on) {
-		set_state(WN_OFF, "");
+		set_state(NULL, WN_OFF, "");
 		return;
 	}
-	set_state(WN_STARTING, "");
+	set_state(NULL, WN_STARTING, "");
 	cx = ctx_new();
 	if (worker_start(&wk, cx ? cx->stop : NULL, run, cx)) return;
 	ctx_free(cx);
 	cx = NULL;
-	set_state(WN_UNAVAILABLE, "cannot start the worker thread");
+	set_state(NULL, WN_UNAVAILABLE, "cannot start the worker thread");
 }
 
 int winnotif_status(void) {
-	return (int)state;
+	int s;
+	AcquireSRWLockShared(&state_lk);
+	s = state;
+	ReleaseSRWLockShared(&state_lk);
+	return s;
 }
 
 void winnotif_shutdown(void) {
-	stop(2000);
+	stop(STOP_VR_MS);
 	want = false;
-	set_state(WN_OFF, "");
+	set_state(NULL, WN_OFF, "");
 }
 
 static double cpu_ms(void) {
@@ -816,7 +814,6 @@ int winnotif_toasts(int secs) {
 	bool seen = false;
 	diag = true;
 	glog("toasts: watching the Windows toasts of every app for %d s; only their structure is logged (no text, names or images)", secs);
-	winnotif_init();
 	c0 = cpu_ms();
 	winnotif_config(true);
 	end = now_s() + secs;

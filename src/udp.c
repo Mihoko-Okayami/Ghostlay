@@ -27,7 +27,7 @@ struct ctx {
 static SRWLOCK lk = SRWLOCK_INIT;
 static struct worker wk;
 static struct ctx *cx;
-static bool wsa, want;
+static bool want;
 static int port_cfg;
 static struct udp_status st;
 static const char tags[] = " b i u s sub sup color size material quad mark br align alpha cspace font font-weight gradient indent line-height line-indent link lowercase uppercase smallcaps allcaps margin mspace nobr noparse page pos rotate space sprite strikethrough style voffset width ";
@@ -247,24 +247,35 @@ static bool udp_parse(const char *json, int len, struct notif *out) {
 	return true;
 }
 
-static bool status(int state, const WCHAR *owner) {
-	static const char *const names[] = { "off", "starting", "listening on 127.0.0.1", "in use by ", "error" };
+static bool status(const struct ctx *c, int state, const WCHAR *owner) {
+	static const char *const names[] = { [UDP_OFF] = "off", [UDP_STARTING] = "starting", [UDP_LISTENING] = "listening on 127.0.0.1", [UDP_IN_USE] = "in use by ", [UDP_ERROR] = "error" };
 	char u[200];
 	bool ch;
+	int port;
 	AcquireSRWLockExclusive(&lk);
+	if (c && WaitForSingleObject(c->stop, 0) != WAIT_TIMEOUT) {
+		ReleaseSRWLockExclusive(&lk);
+		return false;
+	}
+	port = c ? c->port : port_cfg;
 	ch = st.state != state || wcscmp(st.owner, owner);
 	st.state = state;
-	st.port = port_cfg;
+	st.port = port;
 	put(st.owner, ARRAYSIZE(st.owner), owner);
 	ReleaseSRWLockExclusive(&lk);
 	if (!ch) return false;
 	to_utf8(owner, u, sizeof(u));
-	glog("udp %d: %s%s", port_cfg, names[state], u);
+	glog("udp %d: %s%s", port, names[state], u);
 	app_wake();
 	return true;
 }
 
-static bool port_owner(int port, WCHAR *name, int cap) {
+static bool ours(const void *a, int len) {
+	static const uint8_t lo4[4] = { 127, 0, 0, 1 }, none[16] = { 0 };
+	return !memcmp(a, none, len) || (len == 4 && !memcmp(a, lo4, 4));
+}
+
+static bool port_owner(int port, bool all, WCHAR *name, int cap) {
 	static union { MIB_UDPTABLE_OWNER_PID v4; MIB_UDP6TABLE_OWNER_PID v6; uint8_t b[65536]; } t;
 	DWORD pid = 0, n = MAX_PATH, sz, i;
 	WCHAR path[MAX_PATH];
@@ -274,7 +285,7 @@ static bool port_owner(int port, WCHAR *name, int cap) {
 		sz = sizeof(t);
 		if (GetExtendedUdpTable(&t, &sz, FALSE, f ? AF_INET6 : AF_INET, UDP_TABLE_OWNER_PID, 0) != NO_ERROR) continue;
 		for (i = 0; i < t.v4.dwNumEntries && !pid; i++) {
-			if (ntohs((u_short)(f ? t.v6.table[i].dwLocalPort : t.v4.table[i].dwLocalPort)) == port) {
+			if (ntohs((u_short)(f ? t.v6.table[i].dwLocalPort : t.v4.table[i].dwLocalPort)) == port && (all || ours(f ? (const void *)t.v6.table[i].ucLocalAddr : (const void *)&t.v4.table[i].dwLocalAddr, f ? 16 : 4))) {
 				pid = f ? t.v6.table[i].dwOwningPid : t.v4.table[i].dwOwningPid;
 			}
 		}
@@ -297,7 +308,6 @@ static void receive(struct ctx *c, SOCKET s) {
 	bool ok;
 	for (;;) {
 		r = recvfrom(s, c->buf, sizeof(c->buf), 0, NULL, NULL);
-		if (r < 0 && (WSAGetLastError() == WSAEMSGSIZE || WSAGetLastError() == WSAECONNRESET)) continue;
 		if (r < 0) return;
 		ok = udp_parse(c->buf, r, &c->n);
 		if (WaitForSingleObject(c->stop, 0) != WAIT_TIMEOUT) return;
@@ -318,8 +328,8 @@ static DWORD WINAPI run(void *arg) {
 	CoInitializeEx(NULL, COINIT_MULTITHREADED);
 	do {
 		memset(owner, 0, sizeof(owner));
-		if (port_owner(c->port, owner, ARRAYSIZE(owner))) {
-			status(UDP_IN_USE, owner);
+		if (port_owner(c->port, false, owner, ARRAYSIZE(owner))) {
+			status(c, UDP_IN_USE, owner);
 			continue;
 		}
 		a = (struct sockaddr_in){ .sin_family = AF_INET, .sin_port = htons((u_short)c->port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
@@ -329,7 +339,7 @@ static DWORD WINAPI run(void *arg) {
 			if (s != INVALID_SOCKET) {
 				closesocket(s);
 			}
-			if (status(port_owner(c->port, owner, ARRAYSIZE(owner)) ? UDP_IN_USE : UDP_ERROR, owner)) {
+			if (status(c, port_owner(c->port, true, owner, ARRAYSIZE(owner)) ? UDP_IN_USE : UDP_ERROR, owner)) {
 				glog("udp: bind 127.0.0.1:%d failed (%d)", c->port, err);
 			}
 			continue;
@@ -343,7 +353,7 @@ static DWORD WINAPI run(void *arg) {
 			closesocket(s);
 			break;
 		}
-		status(UDP_LISTENING, L"");
+		status(c, UDP_LISTENING, L"");
 		receive(c, s);
 		AcquireSRWLockExclusive(&lk);
 		mine = c->sk == s;
@@ -351,7 +361,7 @@ static DWORD WINAPI run(void *arg) {
 		ReleaseSRWLockExclusive(&lk);
 		if (mine) {
 			closesocket(s);
-			status(UDP_ERROR, L"");
+			status(c, UDP_ERROR, L"");
 		}
 	} while (WaitForSingleObject(c->stop, 10000) == WAIT_TIMEOUT);
 	CoUninitialize();
@@ -376,25 +386,21 @@ static void stop(DWORD ms) {
 
 void udp_init(void) {
 	WSADATA d;
-	if (!wsa) {
-		wsa = !WSAStartup(MAKEWORD(2, 2), &d);
-	}
-	port_cfg = 0;
-	status(wsa ? UDP_OFF : UDP_ERROR, L"");
+	WSAStartup(MAKEWORD(2, 2), &d);
 }
 
 void udp_config(bool on, int port) {
 	struct ctx *c;
 	HANDLE ev;
-	if (!wsa || (on == want && port == port_cfg)) return;
-	stop(500);
+	if (on == want && port == port_cfg) return;
+	stop(STOP_MS);
 	want = on;
 	port_cfg = port;
 	if (!on) {
-		status(UDP_OFF, L"");
+		status(NULL, UDP_OFF, L"");
 		return;
 	}
-	status(UDP_STARTING, L"");
+	status(NULL, UDP_STARTING, L"");
 	c = calloc(1, sizeof(*c));
 	ev = c ? CreateEventW(NULL, TRUE, FALSE, NULL) : NULL;
 	if (ev) {
@@ -410,7 +416,7 @@ void udp_config(bool on, int port) {
 		CloseHandle(ev);
 	}
 	free(c);
-	status(UDP_ERROR, L"");
+	status(NULL, UDP_ERROR, L"");
 }
 
 void udp_status(struct udp_status *s) {
@@ -420,13 +426,9 @@ void udp_status(struct udp_status *s) {
 }
 
 void udp_shutdown(void) {
-	stop(2000);
+	stop(STOP_VR_MS);
 	want = false;
-	status(UDP_OFF, L"");
-	if (wsa && !wk.stuck) {
-		WSACleanup();
-	}
-	wsa = false;
+	status(NULL, UDP_OFF, L"");
 }
 
 #ifdef GL_TESTS
@@ -467,6 +469,7 @@ static int file_icon(struct notif *n) {
 	int len = b64_decode(png, (int)strlen(png), b, sizeof(b)), f = 0;
 	HANDLE h;
 	bool w;
+	if (!k || k >= MAX_PATH - 40) return ck(false, "temp path");
 	swprintf(p + k, MAX_PATH - k, L"ghostlay-icon-%lu.png", GetCurrentProcessId());
 	h = CreateFileW(p, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
 	w = h != INVALID_HANDLE_VALUE && len > 0 && WriteFile(h, b, (DWORD)len, &wr, NULL) && wr == (DWORD)len;
@@ -537,8 +540,10 @@ int udp_selftest(void) {
 	static struct notif n;
 	static const WCHAR bad[] = { L'a', 0xFFFD, L'b', 0xFFFD, L'c', 0 };
 	char big[1100];
+	static const uint8_t lan4[4] = { 192, 168, 1, 10 }, lo4[4] = { 127, 0, 0, 1 }, any6[16] = { 0 }, lo6[16] = { [15] = 1 }, lan6[16] = { 0xFE, 0x80, [15] = 1 };
 	uint8_t b[16];
 	int f = 0;
+	f += ck(ours(lo4, 4) && ours(any6, 4) && !ours(lan4, 4) && ours(any6, 16) && !ours(lo6, 16) && !ours(lan6, 16), "addresses that take the port from Ghostlay");
 	f += ck(parse("{\"messageType\":1,\"index\":0,\"timeout\":3.5,\"height\":175.0,\"opacity\":0,\"volume\":0.25,\"audioPath\":\"\",\"title\":\"Hello\",\"content\":\"World\",\"useBase64Icon\":false,\"icon\":\"warning\",\"sourceApp\":\"VRCX\"}", &n) && !wcscmp(n.title, L"Hello") && !wcscmp(n.body, L"World") && !wcscmp(n.source, L"VRCX") && n.timeout == 3.5f && fabsf(n.volume - 0.25f) < 1e-6f && n.opacity == 1 && n.icon == NI_WARNING && n.sfx == SFX_NONE, "xsoverlay fields");
 	f += ck(parse("{\"title\":\"VRCX\",\"content\":\"Mihoko Okayami has left\",\"sourceApp\":\"VRCX\"}", &n) && !wcscmp(n.title, L"VRCX") && !n.source[0], "source equal to the title is dropped");
 	f += ck(parse(" {\"title\":\"Caf\\u00e9 \\ud83d\\ude00 \\\"q\\\" \\\\ \\/\",\"content\":\"\xC3\xA9\xE4\xB8\xAD\xF0\x9F\x98\x80\\r\\nline2\\tend\"} ", &n) && !wcscmp(n.title, L"Caf\u00e9 \U0001F600 \"q\" \\ /") && !wcscmp(n.body, L"\u00e9\u4e2d\U0001F600\nline2 end") && n.icon == NI_DEFAULT && n.sfx == SFX_NOTIFY && n.timeout == 0.5f && fabsf(n.volume - 0.7f) < 1e-6f && !n.source[0], "escapes, utf-8 and defaults");

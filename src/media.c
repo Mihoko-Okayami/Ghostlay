@@ -46,6 +46,7 @@ static uint8_t px[ICON_PX * ICON_PX * 4];
 static HANDLE ev_quit, ev_wake, ev_done;
 static struct worker wk;
 static volatile LONG dirty, cmds, live;
+static bool pending;
 static IUnknown *volatile await_id;
 static IGlobalSystemMediaTransportControlsSessionManager *mgr;
 static IGlobalSystemMediaTransportControlsSession *ses;
@@ -505,15 +506,8 @@ static DWORD WINAPI worker(void *arg) {
 }
 
 void media_init(void) {
-	if (!ev_wake) {
-		ev_wake = CreateEventW(NULL, FALSE, FALSE, NULL);
-	}
-	if (!ev_done) {
-		ev_done = CreateEventW(NULL, FALSE, FALSE, NULL);
-	}
-	if (!ev_wake || !ev_done) {
-		glog("media: CreateEvent failed %lu", GetLastError());
-	}
+	ev_wake = CreateEventW(NULL, FALSE, FALSE, NULL);
+	ev_done = CreateEventW(NULL, FALSE, FALSE, NULL);
 }
 
 static void halt(DWORD ms) {
@@ -523,22 +517,20 @@ static void halt(DWORD ms) {
 	wk.stop = NULL;
 }
 
-static void reap(void) {
-	if (wk.th && WaitForSingleObject(wk.th, 0) == WAIT_OBJECT_0) {
-		halt(0);
-	}
-}
-
 void media_enable(bool on) {
 	HANDLE q;
-	reap();
-	if (on == (wk.th != NULL) || !ev_wake || !ev_done) return;
+	bool was = pending;
+	pending = false;
+	if (on == (wk.th != NULL)) return;
 	if (!on) {
-		halt(500);
+		halt(STOP_MS);
 		return;
 	}
 	if (live) {
-		glog("media: the abandoned worker is still running, not restarting");
+		if (!was) {
+			glog("media: the abandoned worker is still running, starting when it ends");
+		}
+		pending = true;
 		return;
 	}
 	dirty = cmds = 0;
@@ -552,19 +544,15 @@ void media_enable(bool on) {
 	}
 }
 
-void media_shutdown(void) {
-	HANDLE *hs[2] = { &ev_wake, &ev_done };
-	HANDLE h;
-	int i;
-	halt(2000);
-	if (live) return;
-	for (i = 0; i < 2; i++) {
-		h = *hs[i];
-		*hs[i] = NULL;
-		if (h) {
-			CloseHandle(h);
-		}
+void media_update(void) {
+	if (pending && !live) {
+		media_enable(true);
 	}
+}
+
+void media_shutdown(void) {
+	pending = false;
+	halt(STOP_VR_MS);
 }
 
 uint32_t media_version(void) {
@@ -585,7 +573,6 @@ void media_unlock(void) {
 }
 
 void media_cmd(int cmd) {
-	reap();
 	if (!wk.th) return;
 	InterlockedOr(&cmds, 1 << cmd);
 	SetEvent(ev_wake);

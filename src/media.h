@@ -19,6 +19,7 @@ struct media_snap {
 
 void media_init(void);
 void media_enable(bool on);
+void media_update(void);
 void media_shutdown(void);
 uint32_t media_version(void);
 const struct media_snap *media_lock(void);

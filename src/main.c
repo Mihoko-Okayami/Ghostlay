@@ -43,8 +43,9 @@ int app_uptime(double now) {
 }
 
 void app_wake(void) {
-	if (g_app.wake) {
-		SetEvent(g_app.wake);
+	HANDLE h = g_app.wake;
+	if (h) {
+		SetEvent(h);
 	}
 }
 
@@ -219,7 +220,6 @@ bool worker_stop(struct worker *w, DWORD ms, const char *name) {
 	done = WaitForSingleObject(w->th, ms) == WAIT_OBJECT_0;
 	if (!done) {
 		glog("%s worker stuck, abandoning", name);
-		w->stuck = true;
 	}
 	CloseHandle(w->th);
 	w->th = NULL;
@@ -293,9 +293,6 @@ static bool start_vr(void) {
 	notif_init();
 	panel_init();
 	laser_init();
-	udp_init();
-	winnotif_init();
-	media_init();
 	applied_gen = 0;
 	g_app.vr_t0 = now_s();
 	g_app.vr = true;
@@ -338,6 +335,7 @@ static double frame(double now, double dt) {
 	vr_events();
 	if (g_app.quit) return 0;
 	apply_cfg();
+	media_update();
 	vr_poses();
 	fast = laser_update(dt);
 	fast |= watch_update(dt);
@@ -355,6 +353,8 @@ static int run(void) {
 	MSG m;
 	timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
 	if (!timer) return 1;
+	udp_init();
+	media_init();
 	hs[0] = timer;
 	hs[1] = g_app.wake;
 	last = now_s();
@@ -504,13 +504,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show) {
 		rc = run();
 	}
 	CoUninitialize();
-	CloseHandle(g_app.wake);
+	CloseHandle(InterlockedExchangePointer(&g_app.wake, NULL));
 	if (mx) {
 		CloseHandle(mx);
 	}
 	LocalFree(argv);
+	AcquireSRWLockExclusive(&log_lock);
 	if (log_file != INVALID_HANDLE_VALUE) {
 		CloseHandle(log_file);
+		log_file = INVALID_HANDLE_VALUE;
 	}
+	ReleaseSRWLockExclusive(&log_lock);
 	return rc;
 }

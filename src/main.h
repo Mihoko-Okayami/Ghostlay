@@ -12,6 +12,8 @@
 #define VERSION_PREFIX (*VERSION >= '0' && *VERSION <= '9' ? "v" : "")
 #define GL_APP_KEY "ghostlay.overlay"
 #define ICON_PX 96
+#define STOP_MS 500
+#define STOP_VR_MS 2000
 #define PI_F 3.14159265f
 #define DEG (PI_F / 180)
 
@@ -25,7 +27,6 @@ struct app {
 
 struct worker {
 	HANDLE th, stop;
-	bool stuck;
 };
 
 extern struct app g_app;
