@@ -77,21 +77,6 @@ static bool merge(const struct notif *n) {
 	return false;
 }
 
-static bool evict(void) {
-	int k = -1, c = 0, i;
-	for (i = 0; i < qn; i++) {
-		if (slot(i)->origin != NO_DISCORD) continue;
-		k = k < 0 ? i : k;
-		c++;
-	}
-	if (c < DISCORD_CAP) return false;
-	for (i = k; i < qn - 1; i++) {
-		copy(slot(i), slot(i + 1));
-	}
-	qn--;
-	return true;
-}
-
 static bool loud(const struct notif *n) {
 	return n->origin == NO_TEST || (notif_bat(n->icon) && g_cfg.bat_dnd);
 }
@@ -168,9 +153,43 @@ static void miss(const struct notif *n, const SYSTEMTIME *at) {
 	record(n, at, true);
 }
 
+static bool evict(const SYSTEMTIME *at) {
+	int k = -1, c = 0, i;
+	for (i = 0; i < qn; i++) {
+		if (slot(i)->origin != NO_DISCORD) continue;
+		k = k < 0 ? i : k;
+		c++;
+	}
+	if (c < DISCORD_CAP) return false;
+	miss(slot(k), at);
+	for (i = k; i < qn - 1; i++) {
+		copy(slot(i), slot(i + 1));
+	}
+	qn--;
+	return true;
+}
+
+static int leading(void) {
+	int n = 0;
+	while (n < qn && notif_bat(slot(n)->icon)) {
+		n++;
+	}
+	return n;
+}
+
+static void insert(const struct notif *n, int at) {
+	int i;
+	qh = (qh + NOTIF_CAP - 1) % NOTIF_CAP;
+	for (i = 0; i < at; i++) {
+		copy(slot(i), slot(i + 1));
+	}
+	copy(slot(at), n);
+	qn++;
+}
+
 bool notif_push(const struct notif *n) {
 	bool bat = notif_bat(n->icon), drop, ok, cut;
-	int lead = 0, i;
+	int lead;
 	long d = 0;
 	double t = now_s();
 	SYSTEMTIME st;
@@ -193,24 +212,22 @@ bool notif_push(const struct notif *n) {
 		ReleaseSRWLockExclusive(&lk);
 		return true;
 	}
-	cut = n->origin == NO_DISCORD && evict();
-	while (bat && lead < qn && q[(qh + lead) % NOTIF_CAP].icon == NI_BATTERY) {
-		lead++;
-	}
+	cut = n->origin == NO_DISCORD && evict(&st);
+	lead = bat ? leading() : 0;
 	drop = bat && qn == NOTIF_CAP && lead < qn;
 	ok = qn < NOTIF_CAP || drop;
+	if (drop) {
+		miss(slot(qn - 1), &st);
+	} else if (!ok && !bat) {
+		miss(n, &st);
+	}
 	qn -= drop;
 	if (ok && bat) {
-		qh = (qh + NOTIF_CAP - 1) % NOTIF_CAP;
-		for (i = 0; i < lead; i++) {
-			copy(&q[(qh + i) % NOTIF_CAP], &q[(qh + i + 1) % NOTIF_CAP]);
-		}
-		copy(&q[(qh + lead) % NOTIF_CAP], n);
-		qn++;
+		insert(n, lead);
 	} else if (ok) {
-		copy(&q[(qh + qn++) % NOTIF_CAP], n);
+		copy(slot(qn++), n);
 	}
-	if (!ok || drop || cut) {
+	if ((!ok && !bat) || drop || cut) {
 		drops++;
 		if (t - drop_t >= 5) {
 			d = drops;
@@ -223,7 +240,7 @@ bool notif_push(const struct notif *n) {
 		app_wake();
 	}
 	if (d) {
-		glog("notification queue full, dropped %ld (Discord keeps its newest %d)", d, DISCORD_CAP);
+		glog("notifications not shown, kept as missed: %ld (queue full, or more than %d Discord cards waiting)", d, DISCORD_CAP);
 	}
 	return ok;
 }
@@ -242,7 +259,8 @@ static bool pop(void) {
 	ok = qn > 0;
 	if (ok) {
 		copy(&cur, &q[qh]);
-		qh = --qn ? (qh + 1) % NOTIF_CAP : 0;
+		qh = (qh + 1) % NOTIF_CAP;
+		qn--;
 	}
 	ReleaseSRWLockExclusive(&lk);
 	return ok;
@@ -810,6 +828,7 @@ static int burst_test(void) {
 	WCHAR t[8];
 	int fail = 0, i;
 	qh = qn = 0;
+	notif_hist_clear();
 	dc_card(&n, NO_DISCORD, NI_INITIAL, L"Mihoko-Okayami", L"1");
 	fail += !notif_push(&n);
 	n.origin = NO_UDP;
@@ -844,7 +863,8 @@ static int burst_test(void) {
 		swprintf(t, ARRAYSIZE(t), L"d%d", i);
 		fail += !pop() || wcscmp(cur.title, t);
 	}
-	fail += pop();
+	fail += pop() || notif_hist_read(0, NULL) != 2 || !hist[hh].missed || wcscmp(hist[hh].title, L"d1");
+	notif_hist_clear();
 	if (fail) {
 		glog("notif: Discord burst merge / cap selftest failed (%d)", fail);
 	}
@@ -1131,6 +1151,7 @@ int notif_selftest(void) {
 	for (i = 5; i < NOTIF_CAP; i++) {
 		want[i] = i - 1;
 	}
+	notif_hist_clear();
 	test_card(&n);
 	for (i = 0; i < NOTIF_CAP + 2; i++) {
 		n.icon = i == 3 ? NI_BATTERY : i == NOTIF_CAP + 1 ? NI_CHARGE_ON : NI_DEFAULT;
@@ -1140,7 +1161,8 @@ int notif_selftest(void) {
 	for (i = 0; i < NOTIF_CAP; i++) {
 		fail += !pop() || _wtoi(cur.title) != want[i];
 	}
-	fail += pop();
+	fail += pop() || notif_hist_read(0, NULL) != 2 || !hist[hh].missed;
+	notif_hist_clear();
 	bat_text(BD_TRACKER + 1, BR_LEFT_FOOT, 14, nm, &side, val);
 	fail += wcscmp(nm, tr(S_W_FOOT)) != 0 || side != 1 || !val[0];
 	swprintf(trk, ARRAYSIZE(trk), tr(S_N_DEV_TRACKER), 2);
