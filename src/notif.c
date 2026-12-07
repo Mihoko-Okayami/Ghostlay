@@ -487,7 +487,7 @@ static const WCHAR *suffix(const struct notif *n, bool dot, WCHAR *b, int cap) {
 	WCHAR c[32];
 	b[0] = 0;
 	if (n->count > 1) {
-		swprintf(c, ARRAYSIZE(c), tr(S_N_MESSAGES), n->count);
+		swprintf(c, ARRAYSIZE(c), tr_n(S_N_MESSAGES_ONE, n->count), n->count);
 		swprintf(b, cap, dot ? L" \u00b7 %ls" : L"%ls", c);
 	}
 	return b;

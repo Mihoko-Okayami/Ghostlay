@@ -682,7 +682,6 @@ static void pg_watch(void) {
 	WCHAR b[64], tb[24], hx[8];
 	SYSTEMTIME t;
 	float y;
-	int k;
 	hdr_title(S_P_WATCH, HDR_CLOSE - 16);
 	hdr_close();
 	content(true);
@@ -696,10 +695,7 @@ static void pg_watch(void) {
 	y = rsec(y + 3 * RH + 8 + GAP, 4 * RH, S_WP_DISPLAY, W_DISPLAY_RESET, changed_from(W_DISPLAY_RESET));
 	seg(W_CLOCK, ctl(y, RH), L"12 h", L"24 h", g_cfg.clock24);
 	now_time(&t);
-	k = fmt_time(tb, 24, &t, g_cfg.clock24);
-	if (!g_cfg.clock24) {
-		swprintf(tb + k, 24 - k, L" %ls", fmt_ampm(&t));
-	}
+	fmt_time_ampm(tb, 24, &t, g_cfg.clock24);
 	swprintf(b, 64, tr(S_WP_PREVIEW), tb);
 	label(y, RH, S_WP_TIME_FORMAT, b, SEG_X);
 	col_format(hx);
@@ -714,7 +710,7 @@ static void pg_watch(void) {
 
 static void preview(float x, float y) {
 	SYSTEMTIME t;
-	WCHAR b[16], d[48], *c;
+	WCHAR b[16], d[64], *c;
 	float w;
 	now_time(&t);
 	fmt_time(b, 16, &t, g_cfg.clock24);
@@ -726,8 +722,8 @@ static void preview(float x, float y) {
 	if (!g_cfg.clock24) {
 		text(F_D24, fmt_ampm(&t), x + w + 8, y + 23.5f, 0, 32, col_rgb(C_SOFT), 0);
 	}
-	fmt_date_short(d, 48, &t);
-	text(F_T20, d, x, y + 60, 240, 24, col_rgb(C_DIM), GT_ELLIPSIS);
+	fmt_date_wd(d, 64, &t, 1);
+	text(F_T20, d, x, y + 60, 240, 24, col_rgb(C_DIM), 0);
 	gx_fill_circle(x + 22, y + 122, 22, col_accent());
 	gx_icon(IC_PLAY, x + 14, y + 112, 20, 2, col_on(g_cfg.accent));
 	gx_fill_rrect(x + 56, y + 118, 184, 8, 4, wa(0.12f));

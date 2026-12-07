@@ -7,10 +7,10 @@
 enum { LANG_EN, LANG_FR, LANG_COUNT };
 
 enum str_id {
-	S_APP_NAME, S_CONFIGURATION, S_AM, S_PM, S_RESET, S_DEFAULT, S_BEHAVIOR, S_VOLUME, S_HEADSET,
-	S_W_SIDE_L, S_W_SIDE_R, S_W_HISTORY, S_W_RECENT, S_W_HIST_EMPTY, S_W_HIST_KEPT, S_W_CLEAR, S_W_DND, S_W_MISSED_ONE, S_W_MISSED,
+	S_APP_NAME, S_CONFIGURATION, S_RESET, S_DEFAULT, S_BEHAVIOR, S_VOLUME, S_HEADSET,
+	S_W_SIDE_L, S_W_SIDE_R, S_W_HISTORY, S_W_RECENT, S_W_HIST_EMPTY, S_W_HIST_KEPT, S_W_CLEAR, S_W_DND, S_W_MISSED_ONE, S_W_MISSED_FEW, S_W_MISSED_MANY,
 	S_W_HANDED, S_W_FOOT, S_W_SHOULDER, S_W_ELBOW, S_W_KNEE, S_W_WRIST, S_W_ANKLE, S_W_WAIST, S_W_CHEST, S_W_CAMERA, S_W_KEYBOARD,
-	S_N_LOW_BATTERY, S_N_CHARGING, S_N_NOT_CHARGING, S_N_DEV_CONTROLLER, S_N_DEV_TRACKER, S_N_TEST_TITLE, S_N_TEST_BODY, S_N_MESSAGES,
+	S_N_LOW_BATTERY, S_N_CHARGING, S_N_NOT_CHARGING, S_N_DEV_CONTROLLER, S_N_DEV_TRACKER, S_N_TEST_TITLE, S_N_TEST_BODY, S_N_MESSAGES_ONE, S_N_MESSAGES_FEW, S_N_MESSAGES_MANY,
 	S_P_GENERAL, S_P_WATCH, S_P_CARDS, S_P_NOTIFICATIONS, S_P_ALERTS, S_P_GRAB_HINT,
 	S_G_PREFERENCES, S_G_LANGUAGE, S_G_LANGUAGE_SUB, S_G_AUTOLAUNCH, S_G_AUTOLAUNCH_SUB, S_G_ABOUT, S_G_VERSION, S_G_QUIT_SECTION, S_G_QUIT_SUB, S_G_QUIT,
 	S_WP_PLACEMENT, S_WP_WRIST, S_WP_WRIST_SUB, S_WP_LEFT, S_WP_RIGHT, S_WP_SIZE, S_WP_SIZE_SUB, S_WP_ANGLE, S_WP_ANGLE_SUB, S_WP_OPACITY, S_WP_OPACITY_SUB, S_WP_DISPLAY, S_WP_TIME_FORMAT, S_WP_PREVIEW, S_WP_ACCENT, S_WP_ACCENT_SUB, S_WP_CHOOSE, S_WP_MEDIA, S_WP_MEDIA_SUB,
@@ -23,10 +23,15 @@ enum str_id {
 };
 
 const WCHAR *tr(enum str_id id);
+const WCHAR *tr_n(enum str_id one, int n);
 const WCHAR *lang_native_name(int lang);
-int fmt_time(WCHAR *b, int n, const SYSTEMTIME *t, bool h24);
+const WCHAR *lang_locale(void);
+const WCHAR *lang_locale_of(int l);
+void fmt_time(WCHAR *b, int n, const SYSTEMTIME *t, bool h24);
 const WCHAR *fmt_ampm(const SYSTEMTIME *t);
-void fmt_date_short(WCHAR *b, int n, const SYSTEMTIME *t);
+bool lang_ampm_first(int l);
+void fmt_time_ampm(WCHAR *b, int n, const SYSTEMTIME *t, bool h24);
+void lang_ampm(int l, bool pm, WCHAR *b, int n);
 void fmt_date_wd(WCHAR *b, int n, const SYSTEMTIME *t, int wd);
 void fmt_num(WCHAR *b, int n, double v, int decimals, const WCHAR *unit);
 void fmt_hms(WCHAR *b, int n, double secs);

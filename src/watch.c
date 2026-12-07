@@ -489,17 +489,13 @@ static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool
 		gx_fill_circle(78, y + 47, 10, col_accent());
 		gx_icon(IC_MOON_FILL, 71.5f, y + 40.5f, 13, 1.4f, col_on(g_cfg.accent));
 	}
-	fmt_time(t, 24, &h->at, g_cfg.clock24);
-	if (!g_cfg.clock24) {
-		wcscat(t, L" ");
-		wcscat(t, fmt_ampm(&h->at));
-	}
+	fmt_time_ampm(t, ARRAYSIZE(t), &h->at, g_cfg.clock24);
 	put(m, ARRAYSIZE(m), swap ? L"" : h->source);
 	if (h->count > 1) {
-		swprintf(c, 32, tr(S_N_MESSAGES), h->count);
-		swprintf(m + wcslen(m), 160 - wcslen(m), m[0] ? L" · %ls" : L"%ls", c);
+		swprintf(c, ARRAYSIZE(c), tr_n(S_N_MESSAGES_ONE, h->count), h->count);
+		swprintf(m + wcslen(m), ARRAYSIZE(m) - wcslen(m), m[0] ? L" · %ls" : L"%ls", c);
 	}
-	swprintf(m + wcslen(m), 160 - wcslen(m), m[0] ? L" · %ls" : L"%ls", t);
+	swprintf(m + wcslen(m), ARRAYSIZE(m) - wcslen(m), m[0] ? L" · %ls" : L"%ls", t);
 	tw = fminf(gx_measure(ft, title, 0, 0, NULL), 300);
 	gx_text(ft, title, 96, ty, 300, 28, col_rgb(C_TEXT), GT_ELLIPSIS | GT_LINES(1));
 	meta(fb, m, 604, 508 - tw - 12, ty);
@@ -525,7 +521,7 @@ static void hist_head(const struct view *v, int missed) {
 	gx_icon(IC_TRASH, cx, LOW_Y + 15, 18, 2, c);
 	gx_text(f, tr(S_W_CLEAR), cx + 24, LOW_Y + 12, 0, 24, c, 0);
 	if (missed > 0) {
-		swprintf(s, ARRAYSIZE(s), tr(missed == 1 ? S_W_MISSED_ONE : S_W_MISSED), missed);
+		swprintf(s, ARRAYSIZE(s), tr_n(S_W_MISSED_ONE, missed), missed);
 		mw = 18 + gx_measure(f, L"\u00b7", 0, 0, NULL) + 22 + gx_measure(f, s, 0, 0, NULL);
 	}
 	tw = fminf(gx_measure(f, tr(S_W_RECENT), 0, 0, NULL), cx - 24 - 36 - mw);
@@ -1355,7 +1351,7 @@ static int fit_test(void) {
 		{ false, LANG_EN, 13, 5, 5, 23, 10 }, { false, LANG_EN, 13, 11, 5, 23, 10 }, { false, LANG_EN, 21, 47, 5, 23, 10 }, { false, LANG_EN, 10, 0, 5, 23, 10 }, { false, LANG_EN, 12, 59, 5, 23, 10 }, { false, LANG_EN, 23, 11, 5, 23, 10 },
 		{ true, LANG_EN, 21, 47, 5, 23, 10 }, { true, LANG_EN, 1, 5, 5, 23, 10 }, { true, LANG_EN, 11, 11, 5, 23, 10 }, { true, LANG_EN, 0, 0, 3, 30, 9 },
 		{ false, LANG_EN, 1, 5, 3, 30, 9 }, { false, LANG_EN, 1, 11, 3, 30, 9 }, { false, LANG_EN, 12, 59, 3, 30, 9 }, { false, LANG_EN, 10, 0, 4, 24, 12 }, { false, LANG_EN, 21, 47, 6, 28, 2 },
-		{ true, LANG_FR, 21, 47, 3, 30, 9 }, { true, LANG_FR, 1, 11, 3, 30, 9 }, { false, LANG_FR, 9, 47, 3, 30, 9 }, { false, LANG_FR, 12, 59, 0, 31, 12 }, { true, LANG_FR, 10, 0, 6, 1, 8 },
+		{ true, LANG_FR, 21, 47, 3, 30, 9 }, { true, LANG_FR, 1, 11, 3, 30, 9 }, { false, LANG_FR, 9, 47, 3, 30, 9 }, { false, LANG_FR, 12, 59, 4, 31, 12 }, { true, LANG_FR, 10, 0, 6, 1, 8 },
 	};
 	struct cfg saved = g_cfg;
 	int fail = 0, i;

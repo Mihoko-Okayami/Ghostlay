@@ -15,6 +15,7 @@
 
 #include "cfg.h"
 #include "gfx.h"
+#include "lang.h"
 #include "main.h"
 
 #define RT ((ID2D1RenderTarget *)dc)
@@ -145,6 +146,7 @@ static struct gx_bmp *bmps;
 static struct font fonts[NFONT];
 static int nfonts;
 static struct lay lays[NLAY];
+static int font_lang = -1;
 static uint32_t lay_tick;
 static struct geo geos[NGEO];
 static uint32_t geo_tick;
@@ -324,6 +326,18 @@ static bool dev_ensure(void) {
 	return false;
 }
 
+static void text_flush(void) {
+	int i;
+	for (i = 0; i < NLAY; i++) {
+		rel(&lays[i].l);
+	}
+	for (i = 0; i < nfonts; i++) {
+		rel(&fonts[i].ell);
+		rel(&fonts[i].fmt);
+	}
+	font_lang = g_cfg.lang;
+}
+
 void gfx_shutdown(void) {
 	int i;
 	while (texs) {
@@ -333,13 +347,7 @@ void gfx_shutdown(void) {
 		gx_bmp_free(bmps);
 	}
 	dev_drop();
-	for (i = 0; i < NLAY; i++) {
-		rel(&lays[i].l);
-	}
-	for (i = 0; i < nfonts; i++) {
-		rel(&fonts[i].ell);
-		rel(&fonts[i].fmt);
-	}
+	text_flush();
 	for (i = 0; i < NGEO; i++) {
 		rel(&geos[i].g);
 	}
@@ -826,10 +834,13 @@ static struct font *font_get(int id) {
 	IDWriteFontFamily *ff = NULL;
 	IDWriteFont *fn = NULL;
 	DWRITE_FONT_METRICS m;
-	if (id < 0 || id >= nfonts || !dw || !families[0]) return NULL;
+	if (id < 0 || id >= nfonts || !dw) return NULL;
+	if (font_lang != g_cfg.lang) {
+		text_flush();
+	}
 	f = &fonts[id];
 	if (f->fmt) return f;
-	if (FAILED(IDWriteFactory_CreateTextFormat(dw, families[f->fam], NULL, (DWRITE_FONT_WEIGHT)f->weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, f->size, L"en-us", &f->fmt))) return NULL;
+	if (FAILED(IDWriteFactory_CreateTextFormat(dw, families[f->fam], NULL, (DWRITE_FONT_WEIGHT)f->weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, f->size, lang_locale(), &f->fmt))) return NULL;
 	IDWriteFactory_CreateEllipsisTrimmingSign(dw, f->fmt, &f->ell);
 	f->asc = f->size * 1.079f;
 	f->desc = f->size * 0.251f;

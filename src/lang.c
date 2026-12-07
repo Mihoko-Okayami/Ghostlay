@@ -7,11 +7,17 @@
 #include "lang.h"
 #include "main.h"
 
-static const WCHAR *const en[S_COUNT] = {
+enum { PL_ONE, PL_FR, PL_EAST, PL_POLISH, PL_NONE };
+
+struct lang_info {
+	const WCHAR *name, *locale, *date[3];
+	int plural;
+	const WCHAR *const *s, *pre;
+};
+
+static const WCHAR *const t_en[S_COUNT] = {
 	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Configuration",
-	[S_AM] = L"AM",
-	[S_PM] = L"PM",
 	[S_RESET] = L"Reset",
 	[S_DEFAULT] = L"Default",
 	[S_BEHAVIOR] = L"Behavior",
@@ -26,7 +32,8 @@ static const WCHAR *const en[S_COUNT] = {
 	[S_W_CLEAR] = L"Clear all",
 	[S_W_DND] = L"Do not disturb",
 	[S_W_MISSED_ONE] = L"%d missed",
-	[S_W_MISSED] = L"%d missed",
+	[S_W_MISSED_FEW] = L"%d missed",
+	[S_W_MISSED_MANY] = L"%d missed",
 	[S_W_HANDED] = L"Held in hand",
 	[S_W_FOOT] = L"Foot",
 	[S_W_SHOULDER] = L"Shoulder",
@@ -45,7 +52,9 @@ static const WCHAR *const en[S_COUNT] = {
 	[S_N_DEV_TRACKER] = L"Tracker %d",
 	[S_N_TEST_TITLE] = L"Test notification",
 	[S_N_TEST_BODY] = L"This is where your notifications will appear",
-	[S_N_MESSAGES] = L"%d messages",
+	[S_N_MESSAGES_ONE] = L"%d message",
+	[S_N_MESSAGES_FEW] = L"%d messages",
+	[S_N_MESSAGES_MANY] = L"%d messages",
 	[S_P_GENERAL] = L"General",
 	[S_P_WATCH] = L"Watch",
 	[S_P_CARDS] = L"Cards",
@@ -145,11 +154,9 @@ static const WCHAR *const en[S_COUNT] = {
 	[S_KP_OK] = L"OK",
 };
 
-static const WCHAR *const fr[S_COUNT] = {
+static const WCHAR *const t_fr[S_COUNT] = {
 	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Configuration",
-	[S_AM] = L"AM",
-	[S_PM] = L"PM",
 	[S_RESET] = L"Réinitialiser",
 	[S_DEFAULT] = L"Par défaut",
 	[S_BEHAVIOR] = L"Comportement",
@@ -164,7 +171,8 @@ static const WCHAR *const fr[S_COUNT] = {
 	[S_W_CLEAR] = L"Tout effacer",
 	[S_W_DND] = L"Ne pas déranger",
 	[S_W_MISSED_ONE] = L"%d manquée",
-	[S_W_MISSED] = L"%d manquées",
+	[S_W_MISSED_FEW] = L"%d manquées",
+	[S_W_MISSED_MANY] = L"%d manquées",
 	[S_W_HANDED] = L"En main",
 	[S_W_FOOT] = L"Pied",
 	[S_W_SHOULDER] = L"Épaule",
@@ -183,7 +191,9 @@ static const WCHAR *const fr[S_COUNT] = {
 	[S_N_DEV_TRACKER] = L"Tracker %d",
 	[S_N_TEST_TITLE] = L"Notification de test",
 	[S_N_TEST_BODY] = L"C’est ici que s’afficheront vos notifications",
-	[S_N_MESSAGES] = L"%d messages",
+	[S_N_MESSAGES_ONE] = L"%d message",
+	[S_N_MESSAGES_FEW] = L"%d messages",
+	[S_N_MESSAGES_MANY] = L"%d messages",
 	[S_P_GENERAL] = L"Général",
 	[S_P_WATCH] = L"Montre",
 	[S_P_CARDS] = L"Cartes",
@@ -283,77 +293,129 @@ static const WCHAR *const fr[S_COUNT] = {
 	[S_KP_OK] = L"OK",
 };
 
-static const WCHAR *const *const tables[LANG_COUNT] = { en, fr };
-static const WCHAR *const names[LANG_COUNT] = { L"English", L"Français" };
-static const WCHAR *const days[LANG_COUNT][7] = { { L"Sunday", L"Monday", L"Tuesday", L"Wednesday", L"Thursday", L"Friday", L"Saturday" }, { L"Dimanche", L"Lundi", L"Mardi", L"Mercredi", L"Jeudi", L"Vendredi", L"Samedi" } };
-static const WCHAR *const days_short[LANG_COUNT][7] = { { L"Sun", L"Mon", L"Tue", L"Wed", L"Thu", L"Fri", L"Sat" }, { L"Dim", L"Lun", L"Mar", L"Mer", L"Jeu", L"Ven", L"Sam" } };
-static const WCHAR *const months[LANG_COUNT][12] = { { L"Jan", L"Feb", L"Mar", L"Apr", L"May", L"Jun", L"Jul", L"Aug", L"Sep", L"Oct", L"Nov", L"Dec" }, { L"Janv", L"Févr", L"Mars", L"Avr", L"Mai", L"Juin", L"Juil", L"Août", L"Sept", L"Oct", L"Nov", L"Déc" } };
+static const struct lang_info info[LANG_COUNT] = {
+	[LANG_EN] = { L"English", L"en-US", { L"dddd d MMM", L"ddd d MMM", L"d MMM" }, PL_ONE, t_en, NULL },
+	[LANG_FR] = { L"Français", L"fr-FR", { L"dddd d MMM", L"ddd d MMM", L"d MMM" }, PL_FR, t_fr, NULL },
+};
 
-static int lang(void) {
-	return g_cfg.lang;
+static struct {
+	int lang, pct;
+	WCHAR am[16], pm[16], dec;
+} lc = { .lang = -1 };
+
+void lang_ampm(int l, bool pm, WCHAR *b, int n) {
+	if (GetLocaleInfoEx(info[l].locale, pm ? LOCALE_S2359 : LOCALE_S1159, b, n) < 2) {
+		put(b, n, pm ? L"PM" : L"AM");
+	}
 }
 
-static int out(int k) {
-	return k < 0 ? 0 : k;
+static void locale_data(void) {
+	const WCHAR *loc;
+	WCHAR d[8];
+	DWORD v = 1;
+	if (lc.lang == g_cfg.lang) return;
+	lc.lang = g_cfg.lang;
+	loc = info[lc.lang].locale;
+	lang_ampm(lc.lang, false, lc.am, 16);
+	lang_ampm(lc.lang, true, lc.pm, 16);
+	lc.dec = GetLocaleInfoEx(loc, LOCALE_SDECIMAL, d, 8) > 1 ? d[0] : L'.';
+	lc.pct = GetLocaleInfoEx(loc, LOCALE_IPOSITIVEPERCENT | LOCALE_RETURN_NUMBER, (WCHAR *)&v, sizeof(v) / sizeof(WCHAR)) ? (int)v : 1;
 }
 
 const WCHAR *tr(enum str_id id) {
-	return tables[lang()][id];
+	return info[g_cfg.lang].s[id];
+}
+
+static int plural(int rule, int n) {
+	int a = n < 0 ? -n : n, t = a % 10, h = a % 100;
+	bool few = t >= 2 && t <= 4 && (h < 12 || h > 14);
+	switch (rule) {
+	case PL_FR:
+		return a <= 1 ? 0 : 2;
+	case PL_EAST:
+		return t == 1 && h != 11 ? 0 : few ? 1 : 2;
+	case PL_POLISH:
+		return a == 1 ? 0 : few ? 1 : 2;
+	case PL_NONE:
+		return 0;
+	}
+	return a == 1 ? 0 : 2;
+}
+
+const WCHAR *tr_n(enum str_id one, int n) {
+	return tr((enum str_id)(one + plural(info[g_cfg.lang].plural, n)));
 }
 
 const WCHAR *lang_native_name(int l) {
-	return names[l];
+	return info[l].name;
 }
 
-static const WCHAR *lang_day(int wday) {
-	return days[lang()][wday];
+const WCHAR *lang_locale_of(int l) {
+	return info[l].locale;
 }
 
-static const WCHAR *lang_day_short(int wday) {
-	return days_short[lang()][wday];
+const WCHAR *lang_locale(void) {
+	return lang_locale_of(g_cfg.lang);
 }
 
-static const WCHAR *lang_month_short(int month) {
-	return months[lang()][month - 1];
-}
-
-int fmt_time(WCHAR *b, int n, const SYSTEMTIME *t, bool h24) {
-	if (h24) return out(swprintf(b, n, L"%02d:%02d", t->wHour, t->wMinute));
-	return out(swprintf(b, n, L"%d:%02d", t->wHour % 12 ? t->wHour % 12 : 12, t->wMinute));
+void fmt_time(WCHAR *b, int n, const SYSTEMTIME *t, bool h24) {
+	if (h24) {
+		swprintf(b, n, L"%02d:%02d", t->wHour, t->wMinute);
+	} else {
+		swprintf(b, n, L"%d:%02d", t->wHour % 12 ? t->wHour % 12 : 12, t->wMinute);
+	}
 }
 
 const WCHAR *fmt_ampm(const SYSTEMTIME *t) {
-	return tr(t->wHour < 12 ? S_AM : S_PM);
+	locale_data();
+	return t->wHour < 12 ? lc.am : lc.pm;
 }
 
-void fmt_date_short(WCHAR *b, int n, const SYSTEMTIME *t) {
-	swprintf(b, n, L"%ls %02d/%02d/%04d", lang_day_short(t->wDayOfWeek), t->wDay, t->wMonth, t->wYear);
+bool lang_ampm_first(int l) {
+	return info[l].pre != NULL;
+}
+
+void fmt_time_ampm(WCHAR *b, int n, const SYSTEMTIME *t, bool h24) {
+	const WCHAR *pre = info[g_cfg.lang].pre;
+	WCHAR tm[16];
+	fmt_time(tm, 16, t, h24);
+	if (h24) {
+		put(b, n, tm);
+	} else if (pre) {
+		swprintf(b, n, L"%ls%ls%ls", fmt_ampm(t), pre, tm);
+	} else {
+		swprintf(b, n, L"%ls %ls", tm, fmt_ampm(t));
+	}
 }
 
 void fmt_date_wd(WCHAR *b, int n, const SYSTEMTIME *t, int wd) {
-	if (wd >= 2) {
-		swprintf(b, n, L"%d %ls", t->wDay, lang_month_short(t->wMonth));
-	} else {
-		swprintf(b, n, L"%ls %d %ls", wd ? lang_day_short(t->wDayOfWeek) : lang_day(t->wDayOfWeek), t->wDay, lang_month_short(t->wMonth));
+	const struct lang_info *l = &info[g_cfg.lang];
+	if (GetDateFormatEx(l->locale, 0, t, l->date[wd], b, n, NULL) < 2) {
+		b[0] = 0;
+		return;
 	}
+	CharUpperBuffW(b, 1);
 }
 
 void fmt_num(WCHAR *b, int n, double v, int decimals, const WCHAR *unit) {
-	WCHAR *p;
-	int k;
+	WCHAR num[32], *p;
+	locale_data();
 	if (fabs(v) < 0.5 * pow(10, -decimals)) {
 		v = 0;
 	}
-	k = out(swprintf(b, n, L"%.*f", decimals, v));
-	if (lang() == LANG_FR) {
-		for (p = b; *p; p++) {
-			if (*p == L'.') {
-				*p = L',';
-			}
+	swprintf(num, 32, L"%.*f", decimals, v);
+	for (p = num; *p; p++) {
+		if (*p == L'.') {
+			*p = lc.dec;
 		}
 	}
-	if (!unit || !*unit || k >= n) return;
-	swprintf(b + k, n - k, unit[0] == L'°' || (unit[0] == L'%' && lang() != LANG_FR) ? L"%ls" : L" %ls", unit);
+	if (!unit || !*unit) {
+		put(b, n, num);
+	} else if (!wcscmp(unit, L"%")) {
+		swprintf(b, n, lc.pct == 0 ? L"%ls\u00a0%%" : lc.pct == 2 ? L"%%%ls" : lc.pct == 3 ? L"%%\u00a0%ls" : L"%ls%%", num);
+	} else {
+		swprintf(b, n, unit[0] == L'°' ? L"%ls%ls" : L"%ls\u00a0%ls", num, unit);
+	}
 }
 
 void fmt_hms(WCHAR *b, int n, double secs) {
@@ -380,21 +442,34 @@ static int check(const WCHAR *got, const WCHAR *want, const char *what) {
 	return 1;
 }
 
+static int plural_test(void) {
+	static const struct { int lang, n; enum str_id want; } c[] = {
+		{ LANG_EN, 1, S_N_MESSAGES_ONE }, { LANG_EN, 0, S_N_MESSAGES_MANY }, { LANG_EN, 2, S_N_MESSAGES_MANY }, { LANG_FR, 0, S_N_MESSAGES_ONE }, { LANG_FR, 1, S_N_MESSAGES_ONE }, { LANG_FR, 2, S_N_MESSAGES_MANY },
+	};
+	int fail = 0, i;
+	for (i = 0; i < (int)ARRAYSIZE(c); i++) {
+		g_cfg.lang = c[i].lang;
+		if (tr_n(S_N_MESSAGES_ONE, c[i].n) != tr(c[i].want)) {
+			glog("lang: wrong plural for %d in %ls", c[i].n, lang_locale_of(c[i].lang));
+			fail++;
+		}
+	}
+	return fail;
+}
+
 int lang_selftest(void) {
-	int fail = 0, saved = g_cfg.lang, i;
+	int saved = g_cfg.lang, fail = plural_test(), i;
 	WCHAR b[128];
 	SYSTEMTIME t = { .wYear = 2026, .wMonth = 10, .wDayOfWeek = 5, .wDay = 23, .wHour = 21, .wMinute = 47, .wSecond = 7 };
 	for (i = 0; i < S_COUNT; i++) {
-		if (!en[i] || !fr[i]) {
-			glog("lang: string %d missing (%s)", i, en[i] ? "fr" : "en");
+		if (!t_en[i] || !t_fr[i]) {
+			glog("lang: string %d missing (%s)", i, t_en[i] ? "fr" : "en");
 			fail++;
 		}
 	}
 	g_cfg.lang = LANG_EN;
 	fmt_date_wd(b, 128, &t, 0);
 	fail += check(b, L"Friday 23 Oct", "en date");
-	fmt_date_short(b, 128, &t);
-	fail += check(b, L"Fri 23/10/2026", "en short date");
 	fmt_date_wd(b, 128, &t, 1);
 	fail += check(b, L"Fri 23 Oct", "en short weekday date");
 	fmt_date_wd(b, 128, &t, 2);
@@ -402,12 +477,14 @@ int lang_selftest(void) {
 	fmt_time(b, 128, &t, false);
 	fail += check(b, L"9:47", "en 12 h time");
 	fail += check(fmt_ampm(&t), L"PM", "en am/pm");
+	fmt_time_ampm(b, 128, &t, false);
+	fail += check(b, L"9:47 PM", "en 12 h time with am/pm");
 	fmt_num(b, 128, 78, 0, L"%");
 	fail += check(b, L"78%", "en percent");
 	fmt_num(b, 128, 0.55, 2, L"m");
-	fail += check(b, L"0.55 m", "en metres");
+	fail += check(b, L"0.55\u00a0m", "en metres");
 	fmt_num(b, 128, -0.001, 0, L"cm");
-	fail += check(b, L"0 cm", "en zero");
+	fail += check(b, L"0\u00a0cm", "en zero");
 	fmt_num(b, 128, 13, 0, L"°");
 	fail += check(b, L"13°", "en degrees");
 	fmt_hms(b, 128, 4987.5);
@@ -415,14 +492,14 @@ int lang_selftest(void) {
 	fmt_clock(b, 128, 161);
 	fail += check(b, L"2:41", "media clock");
 	g_cfg.lang = LANG_FR;
-	fmt_date_wd(b, 128, &t, 0);
-	fail += check(b, L"Vendredi 23 Oct", "fr date");
+	fmt_date_wd(b, 128, &t, 2);
+	fail += check(b, L"23 oct.", "fr date without weekday");
 	fmt_time(b, 128, &t, true);
 	fail += check(b, L"21:47", "fr 24 h time");
 	fmt_num(b, 128, 78, 0, L"%");
-	fail += check(b, L"78 %", "fr percent");
+	fail += check(b, L"78\u00a0%", "fr percent");
 	fmt_num(b, 128, 0.55, 2, L"m");
-	fail += check(b, L"0,55 m", "fr metres");
+	fail += check(b, L"0,55\u00a0m", "fr metres");
 	fail += check(tr(S_WP_LEFT), L"Gauche", "fr watch label");
 	g_cfg.lang = saved;
 	return fail;
