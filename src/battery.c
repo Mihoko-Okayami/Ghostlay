@@ -18,7 +18,7 @@
 
 struct track {
 	double seen, at;
-	int prev;
+	int prev, chg;
 	uint64_t fired[2];
 };
 
@@ -40,7 +40,7 @@ int bat_level(int p) {
 static void forget(struct track *t) {
 	t->seen = -1;
 	t->at = -1e9;
-	t->prev = -1;
+	t->prev = t->chg = -1;
 }
 
 static int check(struct track *t, const struct bat_dev *b, double now, bool ok) {
@@ -69,6 +69,12 @@ static int check(struct track *t, const struct bat_dev *b, double now, bool ok) 
 		}
 	}
 	return hit;
+}
+
+static int plug(struct track *t, const struct bat_dev *b, double now, bool ok) {
+	int c = b->charging, was = t->chg;
+	t->chg = c;
+	return was >= 0 && c != was && ok && now - t->seen >= SEEN_S ? c : -1;
 }
 
 int bat_role_str(int role) {
@@ -100,18 +106,19 @@ static void build(struct notif *n, int dev, int role, int pct, bool critical) {
 	notif_blank(n, NO_UDP);
 	n->kind = critical ? NK_CRITICAL : NK_NORMAL;
 	n->icon = NI_BATTERY;
-	n->sfx = g_cfg.bat_sound ? SFX_ALERT : SFX_NONE;
+	n->sfx = SFX_ALERT;
+	n->volume = 1;
 	n->timeout = 6;
 	n->bat_dev = dev;
 	n->bat_role = role;
 	n->bat_pct = pct;
 }
 
-static bool alert(int dev, int role, int pct, bool critical) {
-	static struct notif n;
-	build(&n, dev, role, pct, critical);
-	glog("battery %s: device %d at %d%%", critical ? "critical" : "low", dev, pct);
-	return notif_push(&n);
+static void build_charge(struct notif *n, int dev, int role, int pct, bool on) {
+	build(n, dev, role, pct, false);
+	n->icon = on ? NI_CHARGE_ON : NI_CHARGE_OFF;
+	n->sfx = SFX_NOTIFY;
+	n->timeout = 5;
 }
 
 static bool same_name(const char *a, const char *b) {
@@ -201,10 +208,6 @@ static void order(struct bat_snap *s) {
 	bat_summary(s);
 }
 
-static bool armed(void) {
-	return g_cfg.bat_alerts && g_cfg.notif_on;
-}
-
 static bool due(double now, double *prev, uint32_t g, uint32_t *pg) {
 	bool tick = now - *prev >= BAT_PERIOD;
 	if (!tick && g == *pg) return false;
@@ -215,21 +218,28 @@ static bool due(double now, double *prev, uint32_t g, uint32_t *pg) {
 	return true;
 }
 
-static int feed(const struct bat_dev *b, unsigned int cls, double now, bool ok, uint64_t *vis) {
+static int feed(const struct bat_dev *b, unsigned int cls, double now, uint64_t *vis, int *ev) {
+	struct track *t;
+	bool ok = g_cfg.bat_devices & cls;
+	int hit;
+	*ev = -1;
 	if (!b->present || !b->known) return -1;
+	t = &tk[b->idx];
 	*vis |= 1ull << b->idx;
-	return check(&tk[b->idx], b, now, ok && (g_cfg.bat_devices & cls));
+	hit = check(t, b, now, ok && g_cfg.bat_alerts);
+	*ev = plug(t, b, now, ok && g_cfg.bat_charge);
+	return hit;
 }
 
 static const struct bat_dev *dev_of(const struct bat_snap *s, int d) {
 	return d == BD_HMD ? &s->hmd : d == BD_LEFT ? &s->left : d == BD_RIGHT ? &s->right : &s->trk[d - BD_TRACKER];
 }
 
-static void scan(const struct bat_snap *s, double now, bool ok, int *hit) {
+static void scan(const struct bat_snap *s, double now, int *hit, int *ev) {
 	uint64_t vis = 0;
 	int i;
 	for (i = 0; i < BD_TRACKER + s->ntrk; i++) {
-		hit[i] = feed(dev_of(s, i), i == BD_HMD ? BDEV_HMD : i < BD_TRACKER ? BDEV_CTRL : BDEV_TRK, now, ok, &vis);
+		hit[i] = feed(dev_of(s, i), i == BD_HMD ? BDEV_HMD : i < BD_TRACKER ? BDEV_CTRL : BDEV_TRK, now, &vis, &ev[i]);
 	}
 	for (i = 0; i < VR_MAX_DEV; i++) {
 		if (!(vis >> i & 1)) {
@@ -239,10 +249,25 @@ static void scan(const struct bat_snap *s, double now, bool ok, int *hit) {
 }
 
 static void deliver(const struct bat_dev *b, int dev, int t) {
+	static struct notif n;
+	bool crit;
 	int v;
-	if (t < 0 || alert(dev, b->role, (int)lroundf(b->pct * 100), t == g_cfg.bat_ntiers - 1)) return;
+	if (t < 0) return;
+	crit = t == g_cfg.bat_ntiers - 1;
+	build(&n, dev, b->role, bat_pct(b->pct), crit);
+	glog("battery %s: device %d at %d%%", crit ? "critical" : "low", dev, n.bat_pct);
+	if (notif_push(&n)) return;
 	v = g_cfg.bat_tiers[t];
 	tk[b->idx].fired[v >> 6 & 1] &= ~(1ull << (v & 63));
+}
+
+static void announce(const struct bat_dev *b, int dev, int ev) {
+	static struct notif n;
+	if (ev < 0) return;
+	build_charge(&n, dev, b->role, bat_pct(b->pct), ev);
+	glog("battery: device %d %s at %d%%", dev, ev ? "plugged in" : "unplugged", n.bat_pct);
+	if (notif_push(&n)) return;
+	tk[b->idx].chg = !ev;
 }
 
 static bool same(const struct bat_dev *a, const struct bat_dev *b) {
@@ -271,7 +296,7 @@ void battery_init(void) {
 void battery_update(double now) {
 	struct bat_snap s;
 	struct bat_dev b;
-	int hit[BD_TRACKER + MAX_TRACKERS], i;
+	int hit[BD_TRACKER + MAX_TRACKERS], ev[BD_TRACKER + MAX_TRACKERS], i;
 	if (!due(now, &last, g_dev.gen, &gen)) return;
 	s = (struct bat_snap){ .version = g_bat.version, .hmd = rd(g_dev.hmd), .left = rd(g_dev.left), .right = rd(g_dev.right) };
 	for (i = 0; i < g_dev.ntrk; i++) {
@@ -282,9 +307,10 @@ void battery_update(double now) {
 		}
 	}
 	order(&s);
-	scan(&s, now, armed(), hit);
+	scan(&s, now, hit, ev);
 	for (i = 0; i < BD_TRACKER + s.ntrk; i++) {
 		deliver(dev_of(&s, i), i, hit[i]);
+		announce(dev_of(&s, i), i, ev[i]);
 	}
 	if (same_snap(&s, &g_bat)) return;
 	s.version++;
@@ -292,7 +318,15 @@ void battery_update(double now) {
 }
 
 void battery_test_alert(void) {
-	alert(BD_RIGHT, BR_NONE, g_cfg.bat_tiers[g_cfg.bat_ntiers - 1], true);
+	static struct notif n;
+	int p = g_cfg.bat_tiers[g_cfg.bat_ntiers - 1];
+	if (g_cfg.bat_alerts) {
+		build(&n, BD_RIGHT, BR_NONE, p, true);
+	} else {
+		build_charge(&n, BD_RIGHT, BR_NONE, p, true);
+	}
+	n.origin = NO_TEST;
+	notif_push(&n);
 }
 
 #ifdef GL_TESTS
@@ -318,6 +352,11 @@ int battery_selftest(void) {
 		{ "vive_tracker_left_foot", BR_LEFT_FOOT }, { "vive_tracker_handed", BR_HANDED }, { "vive_tracker_right_shoulder", BR_RIGHT_SHOULDER }, { "vive_tracker", BR_NONE }, { "TrackerRole_LeftFootx", BR_NONE }, { "lighthouse", BR_NONE }, { "", BR_NONE },
 	};
 	static const TrackedDeviceIndex_t want_idx[] = { 5, 9, 4, 3, 7 };
+	static const struct { uint8_t trk; double t; bool chg, ok; int8_t want; } pl[] = {
+		{ 0, 0, 0, 1, -1 }, { 0, 12, 1, 1, 1 }, { 0, 17, 1, 1, -1 }, { 0, 22, 0, 1, 0 }, { 0, 27, 1, 0, -1 }, { 0, 32, 1, 1, -1 }, { 0, 37, 0, 1, 0 },
+		{ 1, 0, 1, 1, -1 }, { 1, 2, 0, 1, -1 }, { 1, 4, 0, 1, -1 }, { 1, 12, 1, 1, 1 },
+	};
+	static const struct { double t; bool chg, alerts, charge; int8_t want; } sw[] = { { 0, 0, 1, 1, -1 }, { 12, 1, 0, 1, 1 }, { 17, 0, 1, 0, -1 }, { 22, 0, 1, 1, -1 }, { 27, 1, 1, 1, 1 } };
 	static const struct { double t; int8_t all, last, want_all, want_last; } many[] = { { 0, 40, 40, -1, -1 }, { 5, 34, 34, -1, -1 }, { 10, 34, 34, 0, 0 }, { 15, 34, 14, -1, -1 }, { 20, 34, 14, -1, 2 }, { 25, 34, 14, -1, -1 } };
 	static struct notif n;
 	static struct bat_snap sn;
@@ -326,7 +365,7 @@ int battery_selftest(void) {
 	struct bat_dev b;
 	double prev = -1e9;
 	uint32_t pg = 0;
-	int hit[BD_TRACKER + MAX_TRACKERS], fail = 0, i, j, got;
+	int hit[BD_TRACKER + MAX_TRACKERS], ev[BD_TRACKER + MAX_TRACKERS], fail = 0, i, j, got;
 	for (i = 0; i < (int)ARRAYSIZE(poll); i++) {
 		got = due(poll[i].t, &prev, poll[i].g, &pg);
 		if (got != poll[i].want) {
@@ -386,17 +425,42 @@ int battery_selftest(void) {
 		for (j = 0; j < MAX_TRACKERS; j++) {
 			sn.trk[j] = (struct bat_dev){ true, true, false, (j == MAX_TRACKERS - 1 ? many[i].last : many[i].all) / 100.0f, (TrackedDeviceIndex_t)(VR_MAX_DEV - MAX_TRACKERS + j), BR_NONE };
 		}
-		scan(&sn, many[i].t, true, hit);
+		scan(&sn, many[i].t, hit, ev);
 		for (j = 0; j < BD_TRACKER + MAX_TRACKERS; j++) {
 			got = j < BD_TRACKER ? -1 : j == BD_TRACKER + MAX_TRACKERS - 1 ? many[i].want_last : many[i].want_all;
-			if (hit[j] != got) {
-				glog("battery: alert step %d, device %d fired tier %d, expected %d", i, j, hit[j], got);
+			if (hit[j] != got || ev[j] != -1) {
+				glog("battery: alert step %d, device %d fired tier %d, expected %d, charge event %d", i, j, hit[j], got, ev[j]);
 				fail++;
 			}
 		}
 	}
 	battery_init();
+	sn = (struct bat_snap){ .ntrk = 1 };
+	for (i = 0; i < (int)ARRAYSIZE(sw); i++) {
+		g_cfg.bat_alerts = sw[i].alerts;
+		g_cfg.bat_charge = sw[i].charge;
+		sn.trk[0] = (struct bat_dev){ true, true, sw[i].chg, 0.5f, 6, BR_WAIST };
+		scan(&sn, sw[i].t, hit, ev);
+		if (ev[BD_TRACKER] != sw[i].want || hit[BD_TRACKER] != -1) {
+			glog("battery: charge switch step %d gave event %d, expected %d", i, ev[BD_TRACKER], sw[i].want);
+			fail++;
+		}
+	}
+	battery_init();
 	g_cfg = saved;
+	for (i = 0; i < 3; i++) {
+		t[i] = (struct track){ 0 };
+		forget(&t[i]);
+	}
+	for (i = 0; i < (int)ARRAYSIZE(pl); i++) {
+		b = (struct bat_dev){ true, true, pl[i].chg, 0.6f, (TrackedDeviceIndex_t)i, BR_NONE };
+		check(&t[pl[i].trk], &b, pl[i].t, false);
+		got = plug(&t[pl[i].trk], &b, pl[i].t, pl[i].ok);
+		if (got != pl[i].want) {
+			glog("battery: charge step %d (device %d, t %.0f, %s) gave %d, expected %d", i, pl[i].trk, pl[i].t, pl[i].chg ? "charging" : "not charging", got, pl[i].want);
+			fail++;
+		}
+	}
 	for (i = 0; i < 3; i++) {
 		t[i] = (struct track){ 0 };
 		forget(&t[i]);
@@ -427,23 +491,24 @@ int battery_selftest(void) {
 			fail++;
 		}
 	}
-	g_cfg.bat_sound = true;
 	build(&n, BD_TRACKER + MAX_TRACKERS - 1, BR_LEFT_FOOT, 15, true);
 	if (n.kind != NK_CRITICAL || n.icon != NI_BATTERY || n.sfx != SFX_ALERT || n.bat_dev != BD_TRACKER + MAX_TRACKERS - 1 || n.bat_role != BR_LEFT_FOOT || n.bat_pct != 15 || n.source[0] || n.title[0] || n.body[0]) {
 		glog("battery: critical tracker notification is wrong");
 		fail++;
 	}
-	g_cfg.bat_sound = false;
-	build(&n, BD_LEFT, BR_NONE, 30, false);
-	if (n.kind != NK_NORMAL || n.sfx != SFX_NONE || n.bat_pct != 30 || n.bat_dev != BD_LEFT || n.bat_role != BR_NONE) {
-		glog("battery: warning controller notification is wrong");
+	build_charge(&n, BD_TRACKER, BR_WAIST, 47, true);
+	if (n.kind != NK_NORMAL || n.icon != NI_CHARGE_ON || n.sfx != SFX_NOTIFY || n.bat_dev != BD_TRACKER || n.bat_role != BR_WAIST || n.bat_pct != 47 || n.title[0]) {
+		glog("battery: charging notification is wrong");
 		fail++;
 	}
-	g_cfg.bat_alerts = g_cfg.notif_on = true;
-	got = armed();
-	g_cfg.notif_on = false;
-	if (!got || armed()) {
-		glog("battery: alerts are not stopped by the notifications switch");
+	build_charge(&n, BD_HMD, BR_NONE, 100, false);
+	if (n.icon != NI_CHARGE_OFF || n.kind != NK_NORMAL || n.bat_pct != 100) {
+		glog("battery: not charging notification is wrong");
+		fail++;
+	}
+	build(&n, BD_LEFT, BR_NONE, 30, false);
+	if (n.kind != NK_NORMAL || n.sfx != SFX_ALERT || n.bat_pct != 30 || n.bat_dev != BD_LEFT || n.bat_role != BR_NONE) {
+		glog("battery: warning controller notification is wrong");
 		fail++;
 	}
 	g_cfg = saved;

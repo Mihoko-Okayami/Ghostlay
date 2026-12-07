@@ -71,6 +71,9 @@ static const struct field fields[] = {
 	F(3, "tiers", T_TIERS, bat_ntiers),
 	E(3, "devices", T_BITS, bat_devices, devices),
 	F(3, "sound", T_BOOL, bat_sound),
+	F(3, "volume", T_INT, bat_volume),
+	F(3, "charging", T_BOOL, bat_charge),
+	F(3, "dnd", T_BOOL, bat_dnd),
 };
 
 static const struct range ranges[CR_COUNT] = {
@@ -81,13 +84,14 @@ static const struct range ranges[CR_COUNT] = {
 	[CR_NOTIF_ANGLE] = R(notif_angle, false, 0, 40, 1),
 	[CR_NOTIF_HOFF] = R(notif_hoff, true, -0.3f, 0.3f, 0.01f),
 	[CR_NOTIF_SIZE] = R(notif_size, false, 50, 200, 5),
-	[CR_VOLUME] = R(notif_volume, false, 0, 100, 5),
+	[CR_NOTIF_VOLUME] = R(notif_volume, false, 0, 100, 5),
+	[CR_ALERT_VOLUME] = R(bat_volume, false, 0, 100, 5),
 	[CR_DUR_MIN] = R(dur_min, false, 1, 30, 1),
 	[CR_DUR_MAX] = R(dur_max, false, 1, 60, 1),
 };
 
 void cfg_defaults(struct cfg *c) {
-	*c = (struct cfg){ .lang = LANG_EN, .autolaunch = false, .wrist = WRIST_LEFT, .watch_size = 100, .watch_opacity = 100, .watch_angle = 60, .accent = DEFAULT_ACCENT, .media = true, .notif_on = true, .notif_dist = 0.55f, .notif_angle = 25, .notif_size = 100, .dur_min = 2, .dur_max = 15, .notif_sound = true, .notif_volume = 70, .udp_on = true, .udp_port = DEFAULT_PORT, .discord = true, .bat_alerts = true, .bat_ntiers = 3, .bat_tiers = { 35, 25, 15, 10, 5 }, .bat_devices = BDEV_HMD | BDEV_CTRL | BDEV_TRK, .bat_sound = true };
+	*c = (struct cfg){ .lang = LANG_EN, .autolaunch = false, .wrist = WRIST_LEFT, .watch_size = 100, .watch_opacity = 100, .watch_angle = 60, .accent = DEFAULT_ACCENT, .media = true, .notif_on = true, .notif_dist = 0.55f, .notif_angle = 25, .notif_size = 100, .dur_min = 2, .dur_max = 15, .notif_sound = true, .notif_volume = 70, .udp_on = true, .udp_port = DEFAULT_PORT, .discord = true, .bat_alerts = true, .bat_ntiers = 3, .bat_tiers = { 35, 25, 15, 10, 5 }, .bat_devices = BDEV_HMD | BDEV_CTRL | BDEV_TRK, .bat_sound = true, .bat_volume = 70, .bat_charge = false, .bat_dnd = true };
 }
 
 static float rget(const struct cfg *c, int r) {
@@ -286,10 +290,14 @@ static bool cfg_read(const WCHAR *path, struct cfg *c) {
 	WCHAR v[256];
 	int i;
 	if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return false;
+	c->bat_volume = -1;
 	for (i = 0; i < NFIELDS; i++) {
 		if (GetPrivateProfileStringW(sections[fields[i].sec], fields[i].key, L"", v, 256, path)) {
 			parse(&fields[i], c, v);
 		}
+	}
+	if (c->bat_volume < 0) {
+		c->bat_volume = c->notif_volume;
 	}
 	cfg_clamp(c);
 	return true;
@@ -361,7 +369,7 @@ int cfg_selftest(void) {
 	WCHAR p[MAX_PATH], fa[256], fb[256];
 	char ua[256], ub[256];
 	DWORD n;
-	struct cfg a = { .lang = LANG_FR, .wrist = WRIST_RIGHT, .watch_size = 115, .watch_opacity = 45, .watch_angle = 95, .clock24 = true, .accent = 0x7CC8FF, .notif_dist = 0.8f, .notif_angle = 10, .notif_hoff = 0.12f, .notif_size = 150, .dur_min = 3, .dur_max = 20, .notif_volume = 40, .udp_port = 42100, .bat_ntiers = 2, .bat_tiers = { 40, 10 }, .bat_devices = BDEV_HMD | BDEV_TRK }, b;
+	struct cfg a = { .lang = LANG_FR, .wrist = WRIST_RIGHT, .watch_size = 115, .watch_opacity = 45, .watch_angle = 95, .clock24 = true, .accent = 0x7CC8FF, .notif_dist = 0.8f, .notif_angle = 10, .notif_hoff = 0.12f, .notif_size = 150, .dur_min = 3, .dur_max = 20, .notif_volume = 40, .bat_volume = 85, .udp_port = 42100, .bat_ntiers = 2, .bat_tiers = { 40, 10 }, .bat_devices = BDEV_HMD | BDEV_TRK, .bat_charge = true }, b;
 	int fail = 0, i;
 	for (i = 0; i < (int)ARRAYSIZE(tf); i++) {
 		if (clock_kind(tf[i].f) != tf[i].want) {
@@ -406,8 +414,13 @@ int cfg_selftest(void) {
 	WritePrivateProfileStringW(L"watch", L"angle", L"500", p);
 	WritePrivateProfileStringW(L"battery", L"tiers", L"50, 3,50,abc,20,96", p);
 	WritePrivateProfileStringW(L"notifications", L"distance", L"0.4", p);
+	WritePrivateProfileStringW(L"battery", L"volume", NULL, p);
 	cfg_defaults(&b);
 	cfg_read(p, &b);
+	if (b.bat_volume != a.notif_volume) {
+		glog("cfg: alert volume without its key is %d, expected the notification volume %d", b.bat_volume, a.notif_volume);
+		fail++;
+	}
 	if (b.watch_size != 130 || b.watch_opacity != 10 || b.watch_angle != 180 || b.accent != DEFAULT_ACCENT || b.bat_ntiers != 4 || b.bat_tiers[0] != 95 || b.bat_tiers[1] != 50 || b.bat_tiers[2] != 20 || b.bat_tiers[3] != 5 || fabsf(b.notif_dist - 0.4f) > 1e-4f || b.bat_devices) {
 		glog("cfg: clamp/parse check failed (size %d, opacity %d, angle %d, accent %06X, tiers %d: %d %d %d %d, distance %.3f, devices %u)", b.watch_size, b.watch_opacity, b.watch_angle, b.accent, b.bat_ntiers, b.bat_tiers[0], b.bat_tiers[1], b.bat_tiers[2], b.bat_tiers[3], b.notif_dist, b.bat_devices);
 		fail++;

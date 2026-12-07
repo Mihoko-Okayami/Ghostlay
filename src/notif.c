@@ -93,7 +93,15 @@ static bool evict(void) {
 }
 
 static bool loud(const struct notif *n) {
-	return n->origin == NO_TEST || (n->icon == NI_BATTERY && n->kind == NK_CRITICAL);
+	return n->origin == NO_TEST || (notif_bat(n->icon) && g_cfg.bat_dnd);
+}
+
+static bool always(const struct notif *n) {
+	return n->origin == NO_TEST || notif_bat(n->icon);
+}
+
+bool notif_hist_on(void) {
+	return g_cfg.notif_on || g_cfg.bat_alerts || g_cfg.bat_charge;
 }
 
 static struct notif_hist *entry(int i) {
@@ -131,6 +139,7 @@ static void fill(struct notif_hist *h, const struct notif *n, const SYSTEMTIME *
 
 static void record(const struct notif *n, const SYSTEMTIME *at, bool missed) {
 	struct notif_hist *h;
+	if (!on && !(notif_bat(n->icon) && notif_hist_on())) return;
 	hh = (hh + HIST_CAP - 1) % HIST_CAP;
 	hn += hn < HIST_CAP;
 	h = &hist[hh];
@@ -160,7 +169,7 @@ static void miss(const struct notif *n, const SYSTEMTIME *at) {
 }
 
 bool notif_push(const struct notif *n) {
-	bool bat = n->icon == NI_BATTERY, drop, ok, cut;
+	bool bat = notif_bat(n->icon), drop, ok, cut;
 	int lead = 0, i;
 	long d = 0;
 	double t = now_s();
@@ -170,7 +179,7 @@ bool notif_push(const struct notif *n) {
 #endif
 	GetLocalTime(&st);
 	AcquireSRWLockExclusive(&lk);
-	if (!on) {
+	if (!on && !always(n)) {
 		ReleaseSRWLockExclusive(&lk);
 		return false;
 	}
@@ -335,7 +344,7 @@ bool notif_dnd(void) {
 void notif_dnd_set(bool v) {
 	SYSTEMTIME st;
 	int k = 0, i;
-	v = v && on;
+	v = v && notif_hist_on();
 	if (v == dnd) return;
 	GetLocalTime(&st);
 	AcquireSRWLockExclusive(&lk);
@@ -358,13 +367,21 @@ void notif_dnd_set(bool v) {
 }
 
 void notif_config(bool v) {
+	int k = 0, i;
+	if (!v && !notif_hist_on()) {
+		notif_dnd_set(false);
+	}
 	if (v == on) return;
-	notif_dnd_set(false);
 	AcquireSRWLockExclusive(&lk);
 	on = v;
-	if (!v) {
-		qh = qn = 0;
+	for (i = 0; !v && i < qn; i++) {
+		if (!always(slot(i))) continue;
+		if (k != i) {
+			copy(slot(k), slot(i));
+		}
+		k++;
 	}
+	qn = v ? qn : k;
 	hver++;
 	ReleaseSRWLockExclusive(&lk);
 	glog("notifications %s", v ? "on" : "off");
@@ -417,6 +434,18 @@ float notif_bat_line(int dev, int role, int pct, uint32_t rgb, float size, float
 	return total;
 }
 
+bool notif_bat(int icon) {
+	return icon == NI_BATTERY || icon == NI_CHARGE_ON || icon == NI_CHARGE_OFF;
+}
+
+const WCHAR *notif_bat_title(int icon) {
+	return tr(icon == NI_CHARGE_ON ? S_N_CHARGING : icon == NI_CHARGE_OFF ? S_N_NOT_CHARGING : S_N_LOW_BATTERY);
+}
+
+uint32_t notif_bat_rgb(int icon, int kind) {
+	return icon == NI_CHARGE_ON ? C_CHARGE : icon == NI_CHARGE_OFF ? C_SOFT : kind == NK_CRITICAL ? C_CRIT_T : C_WARN_T;
+}
+
 static const WCHAR *suffix(const struct notif *n, WCHAR *b) {
 	WCHAR c[32];
 	b[0] = 0;
@@ -452,8 +481,8 @@ static void layout(const struct notif *n) {
 	WCHAR sfx[40];
 	float a, t, s, b;
 	int ft, fb;
-	if (n->icon == NI_BATTERY) {
-		a = gx_measure(gx_font(GF_DISPLAY, 26, 600), tr(S_N_LOW_BATTERY), 0, 0, NULL);
+	if (notif_bat(n->icon)) {
+		a = gx_measure(gx_font(GF_DISPLAY, 26, 600), notif_bat_title(n->icon), 0, 0, NULL);
 		b = notif_bat_line(n->bat_dev, n->bat_role, n->bat_pct, 0, 22, 0, 0, 0, 0, 0, false);
 		cw = ceilf(fminf(fmaxf(fmaxf(a, b) + 52, 560), 800));
 		ch = 124;
@@ -488,10 +517,10 @@ static void draw_alert(const struct notif *n, float x, float y, float f, bool cr
 		gx_stroke_circle(cx, cy, 39, 2, col_rgba(C_CRIT, 0.55f));
 	}
 	gx_stroke_circle(cx, cy, 32, 5, col_rgb(crit ? C_RING_CRIT : C_RING));
-	ring(cx, cy, 32, 5, f, col_rgb(crit ? C_CRIT : C_WARN));
-	notif_medallion(NI_BATTERY, crit ? NK_CRITICAL : NK_NORMAL, n->title, NULL, cx, cy, 25);
-	gx_text(gx_font(GF_DISPLAY, 26, 600), tr(S_N_LOW_BATTERY), x + 26, y + 48, cw - 52, 32, col_rgb(C_TEXT), GT_CENTER | GT_ELLIPSIS);
-	notif_bat_line(n->bat_dev, n->bat_role, n->bat_pct, crit ? C_CRIT_T : C_WARN_T, 22, x + 26, y + 80, cw - 52, 28, GT_CENTER, true);
+	ring(cx, cy, 32, 5, f, col_rgb(n->icon == NI_CHARGE_ON ? C_CHARGE : n->icon == NI_CHARGE_OFF ? C_DIM : crit ? C_CRIT : C_WARN));
+	notif_medallion(n->icon, n->kind, n->title, NULL, cx, cy, 25);
+	gx_text(gx_font(GF_DISPLAY, 26, 600), notif_bat_title(n->icon), x + 26, y + 48, cw - 52, 32, col_rgb(C_TEXT), GT_CENTER | GT_ELLIPSIS);
+	notif_bat_line(n->bat_dev, n->bat_role, n->bat_pct, notif_bat_rgb(n->icon, n->kind), 22, x + 26, y + 80, cw - 52, 28, GT_CENTER, true);
 }
 
 void notif_medallion(int icon, int kind, const WCHAR *title, struct gx_bmp *b, float cx, float cy, float r) {
@@ -505,6 +534,15 @@ void notif_medallion(int icon, int kind, const WCHAR *title, struct gx_bmp *b, f
 	} else if (icon == NI_INITIAL) {
 		gx_fill_circle(cx, cy, r, col_rgb(initial(title, ini)));
 		gx_text(gx_font(GF_DISPLAY, r + 1, 600), ini, cx - r, cy - r, 2 * r, 2 * r, col_rgb(0xFFFFFF), GT_CENTER);
+	} else if (icon == NI_CHARGE_ON || icon == NI_CHARGE_OFF) {
+		s = r + 3;
+		k = s / 24;
+		gx_fill_circle(cx, cy, r, col_rgb(icon == NI_CHARGE_ON ? C_CHARGE : bg[0]));
+		gx_icon(IC_BOLT, cx - s / 2, cy - s / 2, s, 1.5f, col_rgb(icon == NI_CHARGE_ON ? 0x0B2A16 : fg[0]));
+		if (icon == NI_CHARGE_OFF) {
+			gx_line(cx - 8.5f * k, cy - 8.5f * k, cx + 8.5f * k, cy + 8.5f * k, 5.5f * k, col_rgb(bg[0]));
+			gx_line(cx - 8.5f * k, cy - 8.5f * k, cx + 8.5f * k, cy + 8.5f * k, 2 * k, col_rgb(fg[0]));
+		}
 	} else if (icon == NI_BATTERY) {
 		i = kind == NK_CRITICAL ? 2 : 1;
 		s = r + 5;
@@ -551,7 +589,7 @@ static void draw_card(const struct notif *n, struct gx_bmp *b, float x, float y,
 
 static bool draw(struct gx_tex *t, const struct notif *n, struct gx_bmp *b, float f) {
 	static const struct gx_stop shade[4] = { { 0, { 0, 0, 0, 0.12f } }, { 0.16f, { 0, 0, 0, 0 } }, { 0.84f, { 0, 0, 0, 0 } }, { 1, { 0, 0, 0, 0.12f } } };
-	bool al = n->icon == NI_BATTERY, crit = al && n->kind == NK_CRITICAL;
+	bool al = notif_bat(n->icon), crit = n->kind == NK_CRITICAL;
 	float x = floorf((TW - cw) / 2), y = floorf((TH - ch) / 2) + (al ? 20 : 0), bw = crit ? 2 : 0, p = 0, r, m, a;
 	int i;
 	if (!gx_begin(t)) return false;
@@ -604,9 +642,9 @@ static void begin(double now) {
 }
 
 static void chime(void) {
-	if (cur.sfx != SFX_NONE && (g_cfg.notif_sound || cur.icon == NI_BATTERY)) {
-		audio_play(cur.sfx, cur.volume * g_cfg.notif_volume / 100.0f);
-	}
+	bool al = notif_bat(cur.icon);
+	if (cur.sfx == SFX_NONE || !(al ? g_cfg.bat_sound : g_cfg.notif_sound)) return;
+	audio_play(cur.sfx, cur.volume * (al ? g_cfg.bat_volume : g_cfg.notif_volume) / 100.0f);
 }
 
 static void follow(float dt) {
@@ -631,9 +669,9 @@ bool notif_update(double dt) {
 	HmdMatrix34_t m;
 	SYSTEMTIME st;
 	bool lost;
-	if (active && !on && !ready) {
+	if (active && !on && !always(&cur) && !ready) {
 		active = false;
-	} else if (active && !on && now - start < dur) {
+	} else if (active && !on && !always(&cur) && now - start < dur) {
 		start = now - dur;
 	}
 	if (!ov.h || vr_pose(0)) {
@@ -736,7 +774,7 @@ void notif_blank(struct notif *n, int origin) {
 	n->kind = NK_NORMAL;
 	n->icon = NI_DEFAULT;
 	n->sfx = SFX_NOTIFY;
-	n->volume = 1;
+	n->volume = 0.7f;
 	n->opacity = 1;
 	n->origin = origin;
 }
@@ -900,7 +938,10 @@ static int dnd_test(void) {
 	SYSTEMTIME st = { 2026, 10, 5, 23, 21, 47, 0, 0 };
 	WCHAR b[8];
 	uint32_t v, id;
+	struct cfg keep = g_cfg;
 	int fail = 0, i, c;
+	g_cfg.notif_on = g_cfg.bat_alerts = g_cfg.bat_dnd = true;
+	g_cfg.bat_charge = false;
 	notif_hist_clear();
 	qh = qn = 0;
 	notif_config(true);
@@ -924,7 +965,9 @@ static int dnd_test(void) {
 	put(n.source, ARRAYSIZE(n.source), L"Discord · #general, Test Server");
 	fail += !notif_push(&n) || notif_hist_read(1, h) != 4 || h[0].id == id || h[0].count != 1;
 	bat_card(&n, NK_NORMAL, 25);
-	fail += !notif_push(&n) || qn || notif_hist_read(1, h) != 5 || !h[0].missed || h[0].icon != NI_BATTERY || h[0].bat_pct != 25;
+	fail += !notif_push(&n) || qn != 1 || !pop() || cur.icon != NI_BATTERY || cur.bat_pct != 25 || notif_hist_read(0, NULL) != 4;
+	dc_card(&n, NO_UDP, NI_DEFAULT, L"udp", L"");
+	fail += !notif_push(&n) || qn || notif_hist_read(1, h) != 5 || !h[0].missed;
 	bat_card(&n, NK_CRITICAL, 12);
 	fail += !notif_push(&n) || qn != 1 || notif_hist_read(0, NULL) != 5;
 	notif_test();
@@ -983,15 +1026,39 @@ static int dnd_test(void) {
 	bat_card(&n, NK_CRITICAL, 12);
 	fail += !notif_push(&n) || qn != 1;
 	v = notif_hist_version();
+	g_cfg.notif_on = g_cfg.bat_alerts = false;
 	notif_config(false);
-	fail += notif_dnd() || qn || notif_hist_version() == v;
-	fail += notif_push(&n) || qn;
+	fail += notif_dnd() || qn != 1 || notif_hist_version() == v;
+	fail += !notif_push(&n) || qn != 2;
+	v = notif_hist_version();
+	remember(&n, &st);
+	fail += notif_hist_read(0, NULL) != HIST_CAP || notif_hist_version() != v;
+	dc_card(&n, NO_UDP, NI_DEFAULT, L"udp", L"");
+	fail += notif_push(&n) || qn != 2;
+	qh = qn = 0;
 	notif_test();
+	fail += qn != 1 || !pop() || cur.origin != NO_TEST;
 	notif_dnd_set(true);
 	fail += qn || notif_dnd() || notif_hist_read(1, h) != HIST_CAP || h[0].id != id || unseen() != 1;
+	g_cfg.notif_on = g_cfg.bat_alerts = true;
 	notif_config(true);
 	fail += notif_dnd() || notif_hist_read(1, h) != HIST_CAP || h[0].id != id || unseen() != 1;
 	fail += !notif_push(&n) || qn != 1 || !pop() || notif_hist_read(0, NULL) != HIST_CAP;
+	notif_hist_clear();
+	qh = qn = 0;
+	g_cfg.notif_on = false;
+	notif_config(false);
+	notif_dnd_set(true);
+	fail += !notif_dnd() || notif_push(&n) || qn;
+	bat_card(&n, NK_NORMAL, 25);
+	fail += !notif_push(&n) || qn != 1 || !pop();
+	remember(&n, &st);
+	fail += notif_hist_read(1, h) != 1 || h[0].icon != NI_BATTERY;
+	g_cfg.bat_dnd = false;
+	fail += !notif_push(&n) || qn || notif_hist_read(1, h) != 2 || !h[0].missed;
+	g_cfg = keep;
+	notif_config(g_cfg.notif_on);
+	notif_dnd_set(false);
 	notif_hist_clear();
 	qh = qn = 0;
 	if (fail) {
@@ -1066,7 +1133,7 @@ int notif_selftest(void) {
 	}
 	test_card(&n);
 	for (i = 0; i < NOTIF_CAP + 2; i++) {
-		n.icon = i == 3 || i == NOTIF_CAP + 1 ? NI_BATTERY : NI_DEFAULT;
+		n.icon = i == 3 ? NI_BATTERY : i == NOTIF_CAP + 1 ? NI_CHARGE_ON : NI_DEFAULT;
 		swprintf(n.title, ARRAYSIZE(n.title), L"%d", i);
 		fail += notif_push(&n) != (i != NOTIF_CAP);
 	}

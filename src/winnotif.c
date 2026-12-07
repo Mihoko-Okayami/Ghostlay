@@ -376,7 +376,6 @@ static bool build(struct ctx *c, int len, int *kind, bool *split) {
 	xml_toast(c->pay, len, t);
 	*kind = src_path(t->src, c->path, ARRAYSIZE(c->path));
 	notif_blank(n, NO_DISCORD);
-	n->volume = 0.7f;
 	n->count = 1;
 	*split = title_split(t->text[0], where, ARRAYSIZE(where));
 	cat(n->title, ARRAYSIZE(n->title), t->text[0]);

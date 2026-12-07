@@ -22,6 +22,8 @@ const struct sample_card sample_cards[SAMPLE_CARDS] = {
 	{ L"long", L"Workflow finished with warnings", L"The release build for ghostlay completed, but three steps reported warnings. Open the run summary to review the annotations before the next version goes out, and remember to update the changelog so everyone knows what changed in this release.", L"GitHub Actions", NK_NORMAL, NI_WARNING, -1, -1, 0.3f },
 	{ L"error", L"Connection lost", L"The OSC server stopped responding", L"VRCOSC", NK_NORMAL, NI_ERROR, -1, -1, 0.65f },
 	{ L"title-only", L"Mihoko Okayami sent you a friend request", L"", L"VRCX", NK_NORMAL, NI_DEFAULT, -1, -1, 0.95f },
+	{ L"charging", L"", L"", L"", NK_NORMAL, NI_CHARGE_ON, BD_LEFT, 47, 0.7f },
+	{ L"not-charging", L"", L"", L"", NK_NORMAL, NI_CHARGE_OFF, BD_TRACKER + 1, 100, 0.5f },
 };
 
 const struct sample_toast sample_toasts[SAMPLE_TOASTS] = {

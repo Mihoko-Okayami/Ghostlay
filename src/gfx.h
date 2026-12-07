@@ -20,6 +20,7 @@
 #define C_CRIT 0xFF5C5Cu
 #define C_CRIT_T 0xFF8A8Au
 #define C_WARN_T 0xFFAD80u
+#define C_CHARGE 0x5BD68Au
 #define GT_LINES(n) ((n) << 8)
 
 struct gx_tex;

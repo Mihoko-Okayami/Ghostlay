@@ -11,7 +11,7 @@ enum { WRIST_LEFT, WRIST_RIGHT };
 
 enum { BDEV_HMD = 1, BDEV_CTRL = 2, BDEV_TRK = 4 };
 
-enum { CR_WATCH_SIZE, CR_WATCH_ANGLE, CR_WATCH_OPACITY, CR_NOTIF_DIST, CR_NOTIF_ANGLE, CR_NOTIF_HOFF, CR_NOTIF_SIZE, CR_VOLUME, CR_DUR_MIN, CR_DUR_MAX, CR_COUNT };
+enum { CR_WATCH_SIZE, CR_WATCH_ANGLE, CR_WATCH_OPACITY, CR_NOTIF_DIST, CR_NOTIF_ANGLE, CR_NOTIF_HOFF, CR_NOTIF_SIZE, CR_NOTIF_VOLUME, CR_ALERT_VOLUME, CR_DUR_MIN, CR_DUR_MAX, CR_COUNT };
 
 struct cfg {
 	int lang;
@@ -35,6 +35,9 @@ struct cfg {
 	int bat_tiers[MAX_TIERS];
 	unsigned int bat_devices;
 	bool bat_sound;
+	int bat_volume;
+	bool bat_charge;
+	bool bat_dnd;
 };
 
 extern struct cfg g_cfg;

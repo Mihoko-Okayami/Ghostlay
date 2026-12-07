@@ -186,7 +186,6 @@ static bool udp_parse(const char *json, int len, struct notif *out) {
 	float *num;
 	notif_blank(out, NO_UDP);
 	out->timeout = 0.5f;
-	out->volume = 0.7f;
 	if (e - p >= 3 && !memcmp(p, "\xEF\xBB\xBF", 3)) {
 		p += 3;
 	}

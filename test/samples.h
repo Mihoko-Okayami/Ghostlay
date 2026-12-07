@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <windows.h>
 
-enum { SAMPLE_HISTORY = 5, SAMPLE_CARDS = 7, SAMPLE_TOASTS = 4, SAMPLE_TRACKERS = 6, SAMPLE_MANY = 11 };
+enum { SAMPLE_HISTORY = 5, SAMPLE_CARDS = 9, SAMPLE_TOASTS = 4, SAMPLE_TRACKERS = 6, SAMPLE_MANY = 11 };
 
 struct sample_note {
 	const WCHAR *title, *body, *source;

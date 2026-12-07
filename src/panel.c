@@ -144,7 +144,7 @@ static int st(int id) {
 }
 
 static int range_of(int id) {
-	static const struct { int id, r; } sliders[] = { { W_SIZE, CR_WATCH_SIZE }, { W_ANGLE, CR_WATCH_ANGLE }, { W_OPACITY, CR_WATCH_OPACITY }, { W_DIST, CR_NOTIF_DIST }, { W_HEIGHT, CR_NOTIF_ANGLE }, { W_HOFF, CR_NOTIF_HOFF }, { W_NSIZE, CR_NOTIF_SIZE }, { W_VOLUME, CR_VOLUME } };
+	static const struct { int id, r; } sliders[] = { { W_SIZE, CR_WATCH_SIZE }, { W_ANGLE, CR_WATCH_ANGLE }, { W_OPACITY, CR_WATCH_OPACITY }, { W_DIST, CR_NOTIF_DIST }, { W_HEIGHT, CR_NOTIF_ANGLE }, { W_HOFF, CR_NOTIF_HOFF }, { W_NSIZE, CR_NOTIF_SIZE }, { W_VOLUME, CR_NOTIF_VOLUME } };
 	int i;
 	for (i = 0; i < (int)ARRAYSIZE(sliders); i++) {
 		if (sliders[i].id == id) return sliders[i].r;

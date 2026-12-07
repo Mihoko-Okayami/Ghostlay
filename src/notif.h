@@ -12,7 +12,7 @@
 
 enum { NK_NORMAL, NK_CRITICAL };
 
-enum { NI_DEFAULT, NI_WARNING, NI_ERROR, NI_IMAGE, NI_BATTERY, NI_INITIAL };
+enum { NI_DEFAULT, NI_WARNING, NI_ERROR, NI_IMAGE, NI_BATTERY, NI_INITIAL, NI_CHARGE_ON, NI_CHARGE_OFF };
 
 enum { NO_UDP, NO_DISCORD, NO_TEST };
 
@@ -44,12 +44,16 @@ bool notif_has_room(void);
 void notif_test(void);
 bool notif_update(double dt);
 float notif_bat_line(int dev, int role, int pct, uint32_t rgb, float size, float x, float y, float w, float h, int flags, bool paint);
+bool notif_bat(int icon);
+const WCHAR *notif_bat_title(int icon);
+uint32_t notif_bat_rgb(int icon, int kind);
 void notif_medallion(int icon, int kind, const WCHAR *title, struct gx_bmp *b, float cx, float cy, float r);
 bool notif_dnd(void);
 void notif_dnd_set(bool on);
 int notif_hist_read(int n, struct notif_hist *out);
 uint32_t notif_hist_version(void);
 void notif_hist_clear(void);
+bool notif_hist_on(void);
 void notif_hist_open(bool open);
 bool notif_hist_seen(uint32_t id);
 int notif_badge(WCHAR *b, int cap);

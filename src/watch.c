@@ -25,7 +25,6 @@
 #define TH 640
 #define XSO_H 440
 #define C_OFF 0x8C929Cu
-#define C_CHARGE 0x5BD68Au
 #define TITLE_W 204
 #define PRESS_S 0.15
 #define PROWS 3
@@ -319,7 +318,7 @@ static void grid(const struct view *v) {
 }
 
 static bool shown_btn(int k) {
-	return k == T_GEAR || g_cfg.notif_on;
+	return k == T_GEAR || notif_hist_on();
 }
 
 static float btn_cx(int k) {
@@ -327,7 +326,7 @@ static float btn_cx(int k) {
 }
 
 static float chip_right(void) {
-	return btn_cx(g_cfg.notif_on ? T_DND : T_GEAR) - 32;
+	return btn_cx(notif_hist_on() ? T_DND : T_GEAR) - 32;
 }
 
 static int btn_at(float px, float py) {
@@ -384,19 +383,19 @@ static void tray(const struct view *v) {
 	gx_text(f, up, 64, BTN_Y - 12, 0, 24, col_rgb(C_SOFT), GT_TNUM);
 	if (v->hover >= T_DND && v->hover <= T_GEAR) {
 		s = tr(btn_name[v->hover - T_DND]);
-	} else if (v->dnd && g_cfg.notif_on) {
+	} else if (v->dnd && notif_hist_on()) {
 		s = tr(S_W_DND);
 		c = col_rgb(C_DIM);
 	}
 	if (s) {
 		gx_text(f, s, 176, BTN_Y - 12, chip_right() - 176, 24, c, GT_RIGHT | GT_ELLIPSIS);
 	}
-	if (g_cfg.notif_on) {
+	if (notif_hist_on()) {
 		tray_button(v, T_DND, IC_MOON);
 		tray_button(v, T_HIST, IC_HISTORY);
 	}
 	tray_button(v, T_GEAR, IC_GEAR);
-	if (g_cfg.notif_on && v->missed > 0) {
+	if (notif_hist_on() && v->missed > 0) {
 		badge(v->badge);
 	}
 }
@@ -446,7 +445,7 @@ static float hist_h(int n) {
 }
 
 static bool crit_row(const struct notif_hist *h) {
-	return h->icon == NI_BATTERY && h->kind == NK_CRITICAL;
+	return h->kind == NK_CRITICAL;
 }
 
 static void meta(int f, const WCHAR *m, float x1, float avail, float y) {
@@ -471,8 +470,8 @@ static void meta(int f, const WCHAR *m, float x1, float avail, float y) {
 
 static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool line, bool hover) {
 	WCHAR t[24], m[160], c[32];
-	const WCHAR *title = h->icon == NI_BATTERY ? tr(S_N_LOW_BATTERY) : h->title;
-	bool bat = h->icon == NI_BATTERY, crit = crit_row(h);
+	bool bat = notif_bat(h->icon), crit = crit_row(h);
+	const WCHAR *title = bat ? notif_bat_title(h->icon) : h->title;
 	int ft = gx_font(GF_DISPLAY, 22, 600), fb = gx_font(GF_TEXT, 20, 500);
 	float ty = bat || h->body[0] ? y + 1 : y + 15, tw;
 	if (crit) {
@@ -508,7 +507,7 @@ static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool
 	gx_text(ft, title, 96, ty, 300, 28, col_rgb(C_TEXT), GT_ELLIPSIS | GT_LINES(1));
 	meta(fb, m, 604, 508 - tw - 12, ty);
 	if (bat) {
-		notif_bat_line(h->bat_dev, h->bat_role, h->bat_pct, crit ? C_CRIT_T : C_WARN_T, 20, 96, y + 29, 508, 26, 0, true);
+		notif_bat_line(h->bat_dev, h->bat_role, h->bat_pct, notif_bat_rgb(h->icon, h->kind), 20, 96, y + 29, 508, 26, 0, true);
 	} else if (h->body[0]) {
 		gx_text(fb, h->body, 96, y + 29, 508, 26, col_rgb(C_ICON), GT_ELLIPSIS | GT_LINES(1));
 	}
@@ -842,7 +841,7 @@ static void read_rows(void) {
 
 static void sync_notif(void) {
 	uint32_t v = notif_hist_version();
-	if (!g_cfg.notif_on) {
+	if (!notif_hist_on()) {
 		hist_show(false);
 	}
 	if (v == w.nver && w.hgen == g_gfx_gen) return;
@@ -1159,13 +1158,13 @@ static int dnd_shots(struct gx_tex *t, struct view *v, struct bat_snap *b, struc
 	g_cfg.lang = LANG_FR;
 	n += shot(t, v, b, dir, L"fr-dnd-on");
 	v->dnd = false;
-	g_cfg.notif_on = false;
+	g_cfg.notif_on = g_cfg.bat_alerts = g_cfg.bat_charge = false;
 	g_cfg.lang = LANG_EN;
 	n += shot(t, v, b, dir, L"notifs-off");
 	v->hover = T_GEAR;
 	n += shot(t, v, b, dir, L"notifs-off-hover");
 	v->hover = T_NONE;
-	g_cfg.notif_on = true;
+	g_cfg.notif_on = g_cfg.bat_alerts = true;
 	sample_missed(rows, 0);
 	return n;
 }
@@ -1218,6 +1217,14 @@ int watch_render_samples(const WCHAR *dir) {
 		n += shot(t, &v, &b, dir, L"history-3");
 		v.hn = 0;
 		n += shot(t, &v, &b, dir, L"history-empty");
+		v.hn = SAMPLE_HISTORY;
+		rows[1].icon = NI_CHARGE_ON;
+		rows[1].kind = NK_NORMAL;
+		rows[1].bat_pct = 47;
+		rows[3].icon = NI_CHARGE_OFF;
+		rows[3].bat_pct = 100;
+		n += shot(t, &v, &b, dir, L"history-charging");
+		sample_hist(rows, av);
 		v.hn = SAMPLES;
 		v.hist = false;
 		n += dnd_shots(t, &v, &b, rows, dir);
@@ -1614,12 +1621,16 @@ static int tray_test(void) {
 	int fail = 0, i;
 	memset(&w, 0, sizeof(w));
 	g_cfg.notif_on = true;
+	g_cfg.bat_alerts = g_cfg.bat_charge = false;
 	fail += ck(chip_right() == btn_cx(T_DND) - 20 - 12 && btn_cx(T_GEAR) + 20 == 604, "chip slot ends 12 px before the moon, buttons end at 604");
 	for (i = T_DND; i < T_GEAR; i++) {
 		fail += ck(btn_cx(i + 1) - btn_cx(i) - 40 == 12, "buttons 12 px apart");
 	}
 	g_cfg.notif_on = false;
-	fail += ck(chip_right() == btn_cx(T_GEAR) - 32, "chip slot ends 12 px before Configuration when notifications are off");
+	fail += ck(chip_right() == btn_cx(T_GEAR) - 32, "chip slot ends 12 px before Configuration when notifications and alerts are off");
+	g_cfg.bat_charge = true;
+	fail += ck(chip_right() == btn_cx(T_DND) - 32 && target(532, 242) == T_HIST, "history stays with alerts only");
+	g_cfg.bat_charge = false;
 	for (i = 0; i < (int)ARRAYSIZE(hit); i++) {
 		g_cfg.notif_on = hit[i].on;
 		if (target(hit[i].x, hit[i].y) != hit[i].k) {
@@ -1682,9 +1693,9 @@ int watch_selftest(void) {
 	g_cfg.notif_on = true;
 	for (i = 0; i < (int)ARRAYSIZE(hseq); i++) {
 		if (hseq[i].k == -1) {
-			g_cfg.notif_on = false;
+			g_cfg.notif_on = g_cfg.bat_alerts = g_cfg.bat_charge = false;
 			sync_notif();
-			g_cfg.notif_on = true;
+			g_cfg.notif_on = g_cfg.bat_alerts = true;
 		} else if (hseq[i].k == -2) {
 			hidden();
 		} else {
