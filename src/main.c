@@ -264,15 +264,15 @@ static void log_open(const WCHAR *dir, const WCHAR *name, bool console) {
 }
 
 static void paths(void) {
-	WCHAR *s, ad[MAX_PATH];
+	WCHAR *s, ad[MAX_PATH], dir[MAX_PATH] = L"";
 	DWORD n;
-	GetModuleFileNameW(NULL, g_app.dir, MAX_PATH);
-	s = wcsrchr(g_app.dir, L'\\');
+	GetModuleFileNameW(NULL, dir, MAX_PATH);
+	s = wcsrchr(dir, L'\\');
 	if (s) {
 		*s = 0;
 	}
 	n = GetEnvironmentVariableW(L"APPDATA", ad, MAX_PATH);
-	swprintf(g_app.data, MAX_PATH, L"%ls\\Ghostlay", n && n < MAX_PATH - 10 ? ad : g_app.dir);
+	swprintf(g_app.data, MAX_PATH, L"%ls\\Ghostlay", n && n < MAX_PATH - 10 ? ad : dir);
 }
 
 static void arm(HANDLE timer, double secs) {

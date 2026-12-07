@@ -21,7 +21,6 @@ struct app {
 	HANDLE wake;
 	bool vr, quit;
 	double t0, vr_t0;
-	WCHAR dir[MAX_PATH];
 	WCHAR data[MAX_PATH];
 };
 
