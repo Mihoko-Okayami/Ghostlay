@@ -428,7 +428,7 @@ static int render(const WCHAR *dir) {
 }
 
 static int selftest(void) {
-	static const struct { const char *name; int (*fn)(void); } t[] = { { "cfg", cfg_selftest }, { "lang", lang_selftest }, { "udp", udp_selftest }, { "toast", winnotif_selftest }, { "bat", battery_selftest }, { "watch", watch_selftest }, { "notif", notif_selftest }, { "media", media_selftest }, { "laser", laser_selftest } };
+	static const struct { const char *name; int (*fn)(void); } t[] = { { "cfg", cfg_selftest }, { "lang", lang_selftest }, { "udp", udp_selftest }, { "toast", winnotif_selftest }, { "bat", battery_selftest }, { "watch", watch_selftest }, { "notif", notif_selftest }, { "media", media_selftest }, { "laser", laser_selftest }, { "panel", panel_selftest } };
 	int fail = 0, i, r;
 	for (i = 0; i < (int)ARRAYSIZE(t); i++) {
 		r = t[i].fn();

@@ -1822,4 +1822,53 @@ int panel_render_samples(const WCHAR *dir) {
 	scroll = smax = 0;
 	return n;
 }
+
+int panel_selftest(void) {
+	struct cfg saved = g_cfg;
+	int fail = 0;
+	cfg_defaults(&g_cfg);
+	if (changed_from(W_TIER_RESET)) {
+		glog("panel: thresholds reset is active at the defaults");
+		fail++;
+	}
+	g_cfg.bat_ntiers = 2;
+	g_cfg.bat_tiers[0] = 40;
+	g_cfg.bat_tiers[1] = 35;
+	if (!changed_from(W_TIER_RESET)) {
+		glog("panel: thresholds reset is inactive after a change");
+		fail++;
+	}
+	click(W_TIER);
+	click(W_KP_DEF);
+	if (wcscmp(kv, L"25")) {
+		glog("panel: default for a taken threshold is %ls, expected 25", kv);
+		fail++;
+	}
+	kp_open(KP_PORT, 0);
+	click(W_KEY);
+	if (kv[0]) {
+		glog("panel: the port takes a leading zero");
+		fail++;
+	}
+	kp_open(KP_HTML, 0);
+	click(W_KEY);
+	if (wcscmp(kv, L"0")) {
+		glog("panel: the color refuses a leading zero");
+		fail++;
+	}
+	kp = KP_NONE;
+	g_cfg.dur_min = g_cfg.dur_max = 15;
+	click(W_MIN_INC);
+	if (g_cfg.dur_max != 16) {
+		glog("panel: minimum duration 16 leaves the maximum at %d", g_cfg.dur_max);
+		fail++;
+	}
+	click(W_MAX_DEC);
+	if (g_cfg.dur_min != 15) {
+		glog("panel: maximum duration 15 leaves the minimum at %d", g_cfg.dur_min);
+		fail++;
+	}
+	g_cfg = saved;
+	return fail;
+}
 #endif

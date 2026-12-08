@@ -11,6 +11,7 @@ bool panel_update(double dt);
 
 #ifdef GL_TESTS
 int panel_render_samples(const WCHAR *dir);
+int panel_selftest(void);
 #endif
 
 #endif
