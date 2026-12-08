@@ -330,6 +330,14 @@ void battery_test_alert(void) {
 }
 
 #ifdef GL_TESTS
+static int tap_kind;
+static bool tap_ok;
+
+static bool tap(const struct notif *n) {
+	tap_kind = n->kind;
+	return tap_ok;
+}
+
 int battery_selftest(void) {
 	static const int sets[][MAX_TIERS + 1] = { { 3, 35, 25, 15 }, { 3, 50, 30, 10 }, { 1, 35 } };
 	static const struct { uint8_t trk, set; float t; int8_t pct; bool chg, ok; int8_t want; } seq[] = {
@@ -421,6 +429,7 @@ int battery_selftest(void) {
 	memcpy(g_cfg.bat_tiers, sets[0] + 1, sizeof(g_cfg.bat_tiers));
 	g_cfg.bat_devices = BDEV_HMD | BDEV_CTRL | BDEV_TRK;
 	battery_init();
+	sn.hmd.present = true;
 	for (i = 0; i < (int)ARRAYSIZE(many); i++) {
 		for (j = 0; j < MAX_TRACKERS; j++) {
 			sn.trk[j] = (struct bat_dev){ true, true, false, (j == MAX_TRACKERS - 1 ? many[i].last : many[i].all) / 100.0f, (TrackedDeviceIndex_t)(VR_MAX_DEV - MAX_TRACKERS + j), BR_NONE };
@@ -504,6 +513,19 @@ int battery_selftest(void) {
 	build_charge(&n, BD_HMD, BR_NONE, 100, false);
 	if (n.icon != NI_CHARGE_OFF || n.kind != NK_NORMAL || n.bat_pct != 100) {
 		glog("battery: not charging notification is wrong");
+		fail++;
+	}
+	notif_tap = tap;
+	b = (struct bat_dev){ true, true, false, 0.1f, 6, BR_NONE };
+	tk[6].fired[0] = 1ull << 15 | 1ull << 35;
+	tap_ok = false;
+	deliver(&b, BD_TRACKER, 2);
+	got = tap_kind == NK_CRITICAL && tk[6].fired[0] == 1ull << 35;
+	tap_ok = true;
+	deliver(&b, BD_TRACKER, 0);
+	notif_tap = NULL;
+	if (!got || tap_kind != NK_NORMAL || tk[6].fired[0] != 1ull << 35) {
+		glog("battery: alert delivery is wrong");
 		fail++;
 	}
 	build(&n, BD_LEFT, BR_NONE, 30, false);
