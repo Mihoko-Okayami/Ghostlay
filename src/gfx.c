@@ -566,9 +566,9 @@ void gx_layer_push(float a) {
 	push((D2D1_RECT_F){ -FLT_MAX, -FLT_MAX, FLT_MAX, FLT_MAX }, a, NULL);
 }
 
-void gx_mask_push(float x, float y, float w, float h, const struct gx_stop *stops, int n) {
+void gx_mask_push(float x, float y, float w, float h, const struct gx_stop *stops, int n, float a) {
 	if (!drawing) return;
-	push((D2D1_RECT_F){ x, y, x + w, y + h }, 1, grad_brush(stops, n, x, 0, x + w, 0, 1));
+	push((D2D1_RECT_F){ x, y, x + w, y + h }, a, grad_brush(stops, n, x, 0, x + w, 0, 1));
 }
 
 void gx_layer_pop(void) {

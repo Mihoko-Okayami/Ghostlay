@@ -638,10 +638,8 @@ static void media_card(const struct view *v) {
 	ft = gx_font(GF_DISPLAY, 22, 600);
 	f5 = gx_font(GF_TEXT, 20, 500);
 	if (v->title_w > TITLE_W) {
-		gx_mask_push(120, LOW_Y + 13, TITLE_W, 28, mask, 4);
-		gx_opacity(v->op);
+		gx_mask_push(120, LOW_Y + 13, TITLE_W, 28, mask, 4, v->op);
 		gx_text(ft, v->title, 120 + v->mq_shift, LOW_Y + 13, 0, 28, col_rgb(C_TEXT), 0);
-		gx_opacity(1);
 		gx_layer_pop();
 	} else {
 		gx_text(ft, v->title, 120, LOW_Y + 13, TITLE_W, 28, col_rgb(C_TEXT), GT_ELLIPSIS);

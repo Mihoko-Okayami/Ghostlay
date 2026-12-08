@@ -55,7 +55,7 @@ void gx_transform(float scale, float dx, float dy);
 void gx_clip_push(float x, float y, float w, float h);
 void gx_clip_pop(void);
 void gx_layer_push(float a);
-void gx_mask_push(float x, float y, float w, float h, const struct gx_stop *stops, int n);
+void gx_mask_push(float x, float y, float w, float h, const struct gx_stop *stops, int n, float a);
 void gx_layer_pop(void);
 void gx_fill_rect(float x, float y, float w, float h, struct gx_color c);
 void gx_fill_rrect(float x, float y, float w, float h, float r, struct gx_color c);
