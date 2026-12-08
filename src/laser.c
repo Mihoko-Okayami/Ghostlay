@@ -178,7 +178,7 @@ static struct laser_target *cast(struct v3 o, struct v3 d, const HmdMatrix34_t *
 	*dist = 1e9f;
 	for (i = 0; i < ntgt; i++) {
 		t = tgt[i];
-		if (!t->ov->shown || t->ov->alpha <= 0) continue;
+		if (!t->ov->shown) continue;
 		if (hd && t->ov->curve <= 0 && ovl_world(t->ov, &m) && v3_dot(m34_col(hd, 2), m34_col(&m, 2)) <= 0) continue;
 		hit = ovl_hit(t->ov, o, d, &dd, &u, &v);
 #ifdef GL_TESTS
@@ -586,7 +586,6 @@ int laser_selftest(void) {
 	int fail = 0, i;
 	memset(&o, 0, sizeof(o));
 	o.shown = true;
-	o.alpha = 1;
 	o.width = 0.5f;
 	o.xf_kind = XF_ABS;
 	o.xf = (HmdMatrix34_t){ { { 1, 0, 0, 0 }, { 0, 1, 0, 1.5f }, { 0, 0, 1, -1 } } };
