@@ -46,7 +46,7 @@ static void forget(struct track *t) {
 static int check(struct track *t, const struct bat_dev *b, double now, bool ok) {
 	int p = bat_pct(b->pct), prev = t->prev, hit = -1, i, v;
 	uint64_t m, *w;
-	bool f, apart = now - t->at >= BAT_PERIOD - 0.5, keep = apart || b->charging;
+	bool apart = now - t->at >= BAT_PERIOD - 0.5, keep = apart || b->charging;
 	if (t->seen < 0) {
 		t->seen = now;
 	}
@@ -55,15 +55,15 @@ static int check(struct track *t, const struct bat_dev *b, double now, bool ok) 
 	}
 	if (apart) {
 		t->at = now;
+		for (v = TIER_MIN; v <= p - 5; v++) {
+			t->fired[v >> 6 & 1] &= ~(1ull << (v & 63));
+		}
 	}
 	for (i = 0; i < g_cfg.bat_ntiers; i++) {
 		v = g_cfg.bat_tiers[i];
 		m = 1ull << (v & 63);
 		w = &t->fired[v >> 6 & 1];
-		f = *w & m;
-		if (f && apart && p >= v + 5) {
-			*w &= ~m;
-		} else if (!f && ok && apart && !b->charging && prev >= 0 && prev <= v && p <= v && now - t->seen >= SEEN_S) {
+		if (!(*w & m) && ok && apart && !b->charging && prev >= 0 && prev <= v && p <= v && now - t->seen >= SEEN_S) {
 			*w |= m;
 			hit = i;
 		}
@@ -343,7 +343,7 @@ int battery_selftest(void) {
 		{ 1, 0, 50, 60, 0, 1, -1 }, { 1, 0, 55, 30, 0, 1, -1 }, { 1, 0, 55.1f, 30, 0, 1, -1 }, { 1, 0, 60, 30, 0, 1, 0 }, { 1, 0, 62, 40, 0, 1, -1 }, { 1, 0, 65, 30, 0, 1, -1 },
 		{ 2, 0, 0, 30, 0, 1, -1 }, { 2, 0, 5, 30, 0, 1, -1 }, { 2, 0, 10, 30, 0, 1, 0 }, { 2, 2, 15, 30, 0, 1, 1 }, { 2, 0, 20, 30, 0, 1, -1 }, { 2, 3, 25, 30, 0, 1, -1 },
 		{ 2, 3, 30, 41, 0, 1, -1 }, { 2, 3, 35, 35, 0, 1, -1 }, { 2, 3, 40, 35, 0, 1, 0 }, { 2, 1, 45, 35, 0, 1, -1 }, { 2, 1, 50, 24, 0, 1, -1 }, { 2, 1, 55, 24, 0, 1, 1 },
-		{ 2, 0, 60, 14, 0, 1, -1 }, { 2, 0, 65, 13, 1, 1, -1 }, { 2, 0, 70, 13, 0, 1, -1 }, { 2, 0, 75, 12, 0, 1, 2 },
+		{ 2, 0, 60, 14, 0, 1, -1 }, { 2, 0, 65, 13, 1, 1, -1 }, { 2, 0, 70, 13, 0, 1, -1 }, { 2, 0, 75, 12, 0, 1, 2 }, { 2, 2, 80, 12, 0, 1, 1 },
 	};
 	static const struct { int pct, want; } lv[] = { { 100, BL_NORMAL }, { 36, BL_NORMAL }, { 35, BL_WARNING }, { 16, BL_WARNING }, { 15, BL_CRITICAL }, { 0, BL_CRITICAL } };
 	static const struct { double t; uint32_t g; bool want; } poll[] = { { 0, 1, true }, { 1, 1, false }, { 4.9, 1, false }, { 5, 1, true }, { 7, 2, true }, { 8, 2, false }, { 10, 2, true }, { 12, 2, false } };
