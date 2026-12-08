@@ -590,6 +590,7 @@ int laser_selftest(void) {
 	struct laser_target t, t2;
 	struct v3 ro, rd;
 	double now = 100;
+	float gx, gy, gd;
 	int fail = 0, i;
 	memset(&o, 0, sizeof(o));
 	o.shown = true;
@@ -721,6 +722,14 @@ int laser_selftest(void) {
 	fail += t_ck(t_count(LE_GRAB) == 1 && t_count(LE_DROP) == 1 && !hands[1].grab && !hands[1].cap, "grab dropped when the overlay hides");
 	hands[1].grip = 0;
 	o.shown = true;
+	t_ret = LR_GRAB;
+	t_pose(2, 0.25f, 1.5f, 0, true);
+	t_run(&now, 1, 0);
+	gx = hands[1].x;
+	gy = hands[1].y;
+	gd = hands[1].dist;
+	t_run(&now, 90, 1);
+	fail += t_ck(hands[1].grab && fabsf(o.xf.m[2][2] - 1) > 1e-3f && fabsf(hands[1].x - gx) < 1 && fabsf(hands[1].y - gy) < 1 && fabsf(hands[1].dist - gd) < 2e-3f, "the grabbed point stays under the ray as the target turns");
 	laser_shutdown();
 	memset(g_pose, 0, sizeof(g_pose));
 	stick_set = true;
