@@ -45,7 +45,7 @@ static struct media_snap snap, w;
 static uint8_t px[ICON_PX * ICON_PX * 4];
 static HANDLE ev_quit, ev_wake, ev_done;
 static struct worker wk;
-static volatile LONG dirty, cmds, live;
+static volatile LONG dirty, cmds[MEDIA_NEXT + 1], live;
 static bool pending;
 static IUnknown *volatile await_id;
 static IGlobalSystemMediaTransportControlsSessionManager *mgr;
@@ -382,25 +382,30 @@ static bool read_pass(unsigned int p, double t) {
 	return false;
 }
 
-static void run_cmds(LONG c) {
+static void run_cmds(const LONG *n) {
 	IAsyncOperation_boolean *op;
 	boolean done;
 	HRESULT hr;
+	LONG k;
+	bool r;
 	int i;
 	for (i = MEDIA_PREV; i <= MEDIA_NEXT; i++) {
-		if (!(c & 1 << i) || !ses) continue;
-		op = NULL;
-		done = 0;
-		hr = i == MEDIA_PREV ? ses->lpVtbl->TrySkipPreviousAsync(ses, &op) : i == MEDIA_NEXT ? ses->lpVtbl->TrySkipNextAsync(ses, &op) : ses->lpVtbl->TryTogglePlayPauseAsync(ses, &op);
-		if (!ok(hr, "command") || !op) continue;
-		if (i == MEDIA_TOGGLE) {
-			set_playing(!w.playing);
-			publish();
+		for (k = 0; k < n[i] && ses; k++) {
+			op = NULL;
+			done = 0;
+			hr = i == MEDIA_PREV ? ses->lpVtbl->TrySkipPreviousAsync(ses, &op) : i == MEDIA_NEXT ? ses->lpVtbl->TrySkipNextAsync(ses, &op) : ses->lpVtbl->TryTogglePlayPauseAsync(ses, &op);
+			if (!ok(hr, "command") || !op) break;
+			if (i == MEDIA_TOGGLE) {
+				set_playing(!w.playing);
+				publish();
+			}
+			r = await(op, &IID_IAsyncOperationCompletedHandler_boolean, "command") && ok(op->lpVtbl->GetResults(op, &done), "command result");
+			op->lpVtbl->Release(op);
+			if (!r) break;
+			if (!done) {
+				glog("media: command %d refused", i);
+			}
 		}
-		if (await(op, &IID_IAsyncOperationCompletedHandler_boolean, "command") && ok(op->lpVtbl->GetResults(op, &done), "command result") && !done) {
-			glog("media: command %d refused", i);
-		}
-		op->lpVtbl->Release(op);
 	}
 }
 
@@ -443,7 +448,8 @@ static bool loop(void) {
 	double due = 0, last = -1, safety = 0, t, next;
 	bool armed = false;
 	DWORD r;
-	LONG c;
+	LONG n[MEDIA_NEXT + 1], c;
+	int i;
 	wdirty = true;
 	for (;;) {
 		t = now_s();
@@ -452,9 +458,12 @@ static bool loop(void) {
 		r = WaitForMultipleObjects(2, hs, FALSE, next > t ? (DWORD)((next - t) * 1000) + 1 : 0);
 		if (r != WAIT_OBJECT_0 + 1 && r != WAIT_TIMEOUT) return false;
 		t = now_s();
-		c = InterlockedExchange(&cmds, 0);
+		for (i = MEDIA_PREV, c = 0; i <= MEDIA_NEXT; i++) {
+			n[i] = InterlockedExchange(&cmds[i], 0);
+			c += n[i];
+		}
 		if (c) {
-			run_cmds(c);
+			run_cmds(n);
 			pend |= R_ALL;
 			due = now_s() + 0.15;
 			armed = true;
@@ -539,7 +548,7 @@ void media_enable(bool on) {
 		pending = true;
 		return;
 	}
-	dirty = cmds = 0;
+	dirty = cmds[MEDIA_PREV] = cmds[MEDIA_TOGGLE] = cmds[MEDIA_NEXT] = 0;
 	q = CreateEventW(NULL, TRUE, FALSE, NULL);
 	InterlockedIncrement(&live);
 	if (worker_start(&wk, q, worker, q)) return;
@@ -580,7 +589,7 @@ void media_unlock(void) {
 
 void media_cmd(int cmd) {
 	if (!wk.th) return;
-	InterlockedOr(&cmds, 1 << cmd);
+	InterlockedIncrement(&cmds[cmd]);
 	SetEvent(ev_wake);
 }
 
