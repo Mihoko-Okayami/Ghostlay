@@ -48,6 +48,7 @@
 #define OPEN_S 0.15
 #define SNAP_S 0.12
 #define DWELL_S 0.28f
+#define KEEP_DEG 5.0f
 #define RATE_MAX 11.0f
 #define RATE_MIN 1.5f
 
@@ -79,7 +80,7 @@ static struct {
 	SYSTEMTIME st;
 	bool dirty, has_cover, card, popup, hist, dnd, stick;
 	int hover, press, up, sec, hn, missed, hrow;
-	float alpha, title_w, mq_shift, op, clip, lx, ly, scroll, from, to, dwell;
+	float alpha, title_w, mq_shift, op, lx, ly, scroll, from, to, dwell;
 	double t_title, press_end, open_t, snap_t;
 	uint32_t cfg_gen, gfx_gen, bat_ver, med_ver, nver, hgen, dwell_id;
 	WCHAR badge[4];
@@ -1009,6 +1010,10 @@ void watch_shutdown(void) {
 	memset(&w, 0, sizeof(w));
 }
 
+static bool faces(float d) {
+	return d >= cosf(fminf(g_cfg.watch_angle + (w.alpha > 0 ? KEEP_DEG : 0), 180) * DEG);
+}
+
 bool watch_update(double dt) {
 	double now;
 	bool right, face = false, anim;
@@ -1026,7 +1031,6 @@ bool watch_update(double dt) {
 		w.dirty = true;
 		w.title_w = gx_measure(gx_font(GF_DISPLAY, 22, 600), w.m.title, 0, 0, NULL);
 		ovl_width(&w.ov, 0.132f * g_cfg.watch_size / 100);
-		w.clip = cosf(g_cfg.watch_angle * DEG);
 	}
 	sync_media(now);
 	right = g_cfg.wrist == WRIST_RIGHT;
@@ -1048,7 +1052,7 @@ bool watch_update(double dt) {
 	if (pw) {
 		ovl_rel(&w.ov, dev, &xf);
 		wm = m34_mul(pw, &rel);
-		face = ph && v3_dot(v3_norm(m34_col(&wm, 2)), v3_norm(v3_sub(m34_pos(ph), m34_pos(&wm)))) >= w.clip;
+		face = ph && faces(v3_dot(v3_norm(m34_col(&wm, 2)), v3_norm(v3_sub(m34_pos(ph), m34_pos(&wm)))));
 	}
 	a = pw ? w.alpha + (face ? 1 : -1) * (float)dt / 0.2f : 0;
 	a = clampf(a, 0, 1);
@@ -1642,6 +1646,24 @@ static int dwell_test(void) {
 	return fail;
 }
 
+static int face_test(void) {
+	static const struct { int angle; float alpha, deg; bool want; } t[] = {
+		{ 60, 0, 59, true }, { 60, 0, 62, false }, { 60, 0.5f, 62, true }, { 60, 1, 64, true }, { 60, 1, 66, false }, { 180, 1, 179, true },
+	};
+	int fail = 0, i, angle = g_cfg.watch_angle;
+	for (i = 0; i < (int)ARRAYSIZE(t); i++) {
+		g_cfg.watch_angle = t[i].angle;
+		w.alpha = t[i].alpha;
+		if (faces(cosf(t[i].deg * DEG)) != t[i].want) {
+			glog("watch: %.0f degrees off a %d degree angle at alpha %.1f faces %d, expected %d", t[i].deg, t[i].angle, t[i].alpha, !t[i].want, t[i].want);
+			fail++;
+		}
+	}
+	g_cfg.watch_angle = angle;
+	w.alpha = 0;
+	return fail;
+}
+
 static int anchor_test(void) {
 	static struct notif n;
 	WCHAR b[8];
@@ -1781,7 +1803,7 @@ int watch_selftest(void) {
 	hidden();
 	g_bat = keep;
 	g_cfg = saved;
-	fail += scroll_test() + dwell_test() + tray_test() + anchor_test();
+	fail += scroll_test() + dwell_test() + tray_test() + anchor_test() + face_test();
 	memset(&w, 0, sizeof(w));
 	return fail + fit_test();
 }
