@@ -21,6 +21,7 @@ struct ctx {
 	SOCKET sk;
 	int port;
 	struct notif n;
+	uint8_t img[ICON_PX * ICON_PX * 4];
 	char buf[65536];
 };
 
@@ -406,6 +407,7 @@ void udp_config(bool on, int port) {
 		c->stop = ev;
 		c->sk = INVALID_SOCKET;
 		c->port = port;
+		c->n.img = c->img;
 	}
 	if (worker_start(&wk, ev, run, c)) {
 		cx = c;
@@ -536,7 +538,8 @@ static int loopback(void) {
 }
 
 int udp_selftest(void) {
-	static struct notif n;
+	static uint8_t img[ICON_PX * ICON_PX * 4];
+	static struct notif n = { .img = img };
 	static const WCHAR bad[] = { L'a', 0xFFFD, L'b', 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, L'c', 0 };
 	char big[1100];
 	static const uint8_t lan4[4] = { 192, 168, 1, 10 }, lo4[4] = { 127, 0, 0, 1 }, any6[16] = { 0 }, lo6[16] = { [15] = 1 }, lan6[16] = { 0xFE, 0x80, [15] = 1 };

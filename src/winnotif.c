@@ -57,6 +57,7 @@ struct ctx {
 	WCHAR path[MAX_PATH];
 	struct toast t;
 	struct notif n;
+	uint8_t img[ICON_PX * ICON_PX * 4];
 };
 
 static const char *const sq_names[] = { "sqlite3_open_v2", "sqlite3_close", "sqlite3_prepare_v2", "sqlite3_finalize", "sqlite3_reset", "sqlite3_step", "sqlite3_bind_int64", "sqlite3_column_int64", "sqlite3_column_blob", "sqlite3_column_bytes", "sqlite3_column_text", "sqlite3_busy_timeout", "sqlite3_exec" };
@@ -751,6 +752,7 @@ static struct ctx *ctx_new(void) {
 	c->last = -1;
 	c->backoff = 1;
 	c->last_q = -1;
+	c->n.img = c->img;
 	if (c->stop && c->ev && c->reg_ev[0] && c->reg_ev[1]) return c;
 	ctx_free(c);
 	return NULL;

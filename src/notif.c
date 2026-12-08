@@ -1,8 +1,8 @@
 #include <float.h>
 #include <math.h>
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 #include <windows.h>
@@ -49,11 +49,27 @@ static struct quat rot;
 bool (*notif_tap)(const struct notif *n);
 #endif
 
-static void copy(struct notif *d, const struct notif *s) {
-	memcpy(d, s, offsetof(struct notif, img));
-	if (s->icon == NI_IMAGE) {
-		memcpy(d->img, s->img, sizeof(d->img));
+static bool set_img(struct notif *d, const uint8_t *s) {
+	if (!d->img) {
+		d->img = malloc(ICON_PX * ICON_PX * 4);
 	}
+	if (d->img) {
+		memcpy(d->img, s, ICON_PX * ICON_PX * 4);
+	}
+	return d->img != NULL;
+}
+
+static void own(struct notif *d, const struct notif *n) {
+	*d = *n;
+	d->img = NULL;
+	if (n->icon == NI_IMAGE && !set_img(d, n->img)) {
+		d->icon = NI_DEFAULT;
+	}
+}
+
+static void free_img(struct notif *n) {
+	free(n->img);
+	n->img = NULL;
 }
 
 static struct notif *slot(int i) {
@@ -69,9 +85,8 @@ static bool merge(const struct notif *n) {
 		put(o->body, ARRAYSIZE(o->body), n->body);
 		o->timeout = n->timeout;
 		o->count = (o->count > 1 ? o->count : 1) + 1;
-		if (n->icon == NI_IMAGE) {
+		if (n->icon == NI_IMAGE && set_img(o, n->img)) {
 			o->icon = NI_IMAGE;
-			memcpy(o->img, n->img, sizeof(o->img));
 		}
 		return true;
 	}
@@ -163,8 +178,9 @@ static bool evict(const SYSTEMTIME *at) {
 	}
 	if (c < DISCORD_CAP) return false;
 	miss(slot(k), at);
+	free_img(slot(k));
 	for (i = k; i < qn - 1; i++) {
-		copy(slot(i), slot(i + 1));
+		*slot(i) = *slot(i + 1);
 	}
 	qn--;
 	return true;
@@ -182,9 +198,9 @@ static void insert(const struct notif *n, int at) {
 	int i;
 	qh = (qh + NOTIF_CAP - 1) % NOTIF_CAP;
 	for (i = 0; i < at; i++) {
-		copy(slot(i), slot(i + 1));
+		*slot(i) = *slot(i + 1);
 	}
-	copy(slot(at), n);
+	own(slot(at), n);
 	qn++;
 }
 
@@ -219,6 +235,7 @@ bool notif_push(const struct notif *n) {
 	ok = qn < NOTIF_CAP || drop;
 	if (drop) {
 		miss(slot(qn - 1), &st);
+		free_img(slot(qn - 1));
 	} else if (!ok && !bat) {
 		miss(n, &st);
 	}
@@ -226,7 +243,7 @@ bool notif_push(const struct notif *n) {
 	if (ok && bat) {
 		insert(n, lead);
 	} else if (ok) {
-		copy(slot(qn++), n);
+		own(slot(qn++), n);
 	}
 	if ((!ok && !bat) || drop || cut) {
 		drops++;
@@ -256,10 +273,11 @@ bool notif_has_room(void) {
 
 static bool pop(void) {
 	bool ok;
+	free_img(&cur);
 	AcquireSRWLockExclusive(&lk);
 	ok = qn > 0;
 	if (ok) {
-		copy(&cur, &q[qh]);
+		cur = q[qh];
 		qh = (qh + 1) % NOTIF_CAP;
 		qn--;
 	}
@@ -275,6 +293,7 @@ static void unpop(void) {
 	lead = leading();
 	if (qn == NOTIF_CAP && lead < qn) {
 		miss(slot(qn - 1), &st);
+		free_img(slot(qn - 1));
 		qn--;
 	}
 	if (qn < NOTIF_CAP) {
@@ -295,6 +314,7 @@ static void drain(void) {
 	}
 	for (; qn; qn--, qh = (qh + 1) % NOTIF_CAP) {
 		miss(&q[qh], &st);
+		free_img(&q[qh]);
 	}
 	ReleaseSRWLockExclusive(&lk);
 }
@@ -390,10 +410,11 @@ void notif_dnd_set(bool v) {
 	for (i = 0; v && i < qn; i++) {
 		if (!loud(slot(i))) {
 			miss(slot(i), &st);
+			free_img(slot(i));
 			continue;
 		}
 		if (k != i) {
-			copy(slot(k), slot(i));
+			*slot(k) = *slot(i);
 		}
 		k++;
 	}
@@ -412,9 +433,12 @@ void notif_config(bool v) {
 	AcquireSRWLockExclusive(&lk);
 	on = v;
 	for (i = 0; !v && i < qn; i++) {
-		if (!always(slot(i))) continue;
+		if (!always(slot(i))) {
+			free_img(slot(i));
+			continue;
+		}
 		if (k != i) {
-			copy(slot(k), slot(i));
+			*slot(k) = *slot(i);
 		}
 		k++;
 	}
@@ -836,20 +860,17 @@ void notif_shutdown(void) {
 	bmp = NULL;
 	active = placed = preview = false;
 	AcquireSRWLockExclusive(&lk);
-	qh = qn = 0;
+	for (; qn; qn--, qh = (qh + 1) % NOTIF_CAP) {
+		free_img(&q[qh]);
+	}
 	dnd = viewing = false;
 	ReleaseSRWLockExclusive(&lk);
+	free_img(&cur);
 	notif_hist_clear();
 }
 
 void notif_blank(struct notif *n, int origin) {
-	memset(n, 0, offsetof(struct notif, img));
-	n->kind = NK_NORMAL;
-	n->icon = NI_DEFAULT;
-	n->sfx = SFX_NOTIFY;
-	n->volume = 0.7f;
-	n->opacity = 1;
-	n->origin = origin;
+	*n = (struct notif){ .kind = NK_NORMAL, .icon = NI_DEFAULT, .sfx = SFX_NOTIFY, .volume = 0.7f, .opacity = 1, .origin = origin, .img = n->img };
 }
 
 void notif_test(void) {
@@ -871,7 +892,8 @@ static void dc_card(struct notif *n, int origin, int icon, const WCHAR *title, c
 }
 
 static int burst_test(void) {
-	static struct notif n;
+	static uint8_t px[ICON_PX * ICON_PX * 4];
+	static struct notif n = { .img = px };
 	WCHAR t[8];
 	int fail = 0, i;
 	qh = qn = 0;
@@ -945,7 +967,8 @@ static int initial_test(void) {
 }
 
 static int hist_test(void) {
-	static struct notif n;
+	static uint8_t px[ICON_PX * ICON_PX * 4];
+	static struct notif n = { .img = px };
 	static struct notif_hist h[HIST_CAP + 1];
 	SYSTEMTIME st = { 2026, 10, 5, 23, 21, 0, 0, 0 };
 	int fail = 0, i, k, x, y, c;
@@ -1000,7 +1023,8 @@ static void bat_card(struct notif *n, int kind, int pct) {
 }
 
 static int dnd_test(void) {
-	static struct notif n;
+	static uint8_t px[ICON_PX * ICON_PX * 4];
+	static struct notif n = { .img = px };
 	static struct notif_hist h[HIST_CAP + 1];
 	SYSTEMTIME st = { 2026, 10, 5, 23, 21, 47, 0, 0 };
 	WCHAR b[8];
@@ -1296,6 +1320,45 @@ static int unpop_test(void) {
 	return fail;
 }
 
+static int img_test(void) {
+	static uint8_t px[ICON_PX * ICON_PX * 4];
+	static struct notif n = { .img = px };
+	int fail = 0, i;
+	notif_hist_clear();
+	qh = qn = 0;
+	active = false;
+	notif_config(true);
+	notif_dnd_set(false);
+	for (i = 0; i <= NOTIF_CAP; i++) {
+		dc_card(&n, i <= DISCORD_CAP ? NO_DISCORD : NO_UDP, NI_IMAGE, L"", L"x");
+		swprintf(n.title, ARRAYSIZE(n.title), L"%d", i);
+		px[3] = (uint8_t)i;
+		fail += !notif_push(&n);
+	}
+	px[3] = 255;
+	bat_card(&n, NK_CRITICAL, 10);
+	fail += !notif_push(&n) || qn != NOTIF_CAP || slot(1)->img[3] != 1 || slot(NOTIF_CAP - 1)->img[3] != NOTIF_CAP - 1;
+	fail += !pop() || cur.icon != NI_BATTERY || !pop() || cur.img[3] != 1;
+	unpop();
+	fail += !pop() || cur.img[3] != 1 || !pop() || cur.img[3] != 2;
+	notif_dnd_set(true);
+	fail += !notif_dnd() || qn;
+	notif_dnd_set(false);
+	dc_card(&n, NO_UDP, NI_IMAGE, L"a", L"x");
+	fail += !notif_push(&n);
+	notif_config(false);
+	fail += qn;
+	notif_config(true);
+	fail += !notif_push(&n);
+	drain();
+	fail += qn || pop();
+	notif_hist_clear();
+	if (fail) {
+		glog("notif: card image selftest failed (%d)", fail);
+	}
+	return fail;
+}
+
 int notif_selftest(void) {
 	static struct notif n;
 	WCHAR nm[BAT_NAME], val[BAT_VALUE], trk[64];
@@ -1325,7 +1388,7 @@ int notif_selftest(void) {
 	if (fail) {
 		glog("notif: alert priority queue or battery text selftest failed");
 	}
-	return fail + burst_test() + initial_test() + hist_test() + dnd_test() + lost_test() + blind_test() + preview_test() + unpop_test();
+	return fail + burst_test() + initial_test() + hist_test() + dnd_test() + lost_test() + blind_test() + preview_test() + unpop_test() + img_test();
 }
 
 bool notif_render_card(const struct notif *n, float f, const WCHAR *path) {
@@ -1370,14 +1433,15 @@ static int lang_cards(struct gx_tex *t, const WCHAR *dir) {
 }
 
 int notif_render_samples(const WCHAR *dir) {
+	static uint8_t px[ICON_PX * ICON_PX * 4];
 	const struct sample_card *s;
 	struct gx_tex *t = gx_tex_new(TW, TH);
 	struct gx_bmp *b = gx_bmp_new(ICON_PX, ICON_PX);
 	int count = 0, i;
 	WCHAR path[MAX_PATH];
 	sample_path(L"avatar.png", path, MAX_PATH);
-	if (b && img_decode_file(path, cur.img)) {
-		gx_bmp_set(b, cur.img, ICON_PX * 4);
+	if (b && img_decode_file(path, px)) {
+		gx_bmp_set(b, px, ICON_PX * 4);
 	}
 	for (i = 0; i < SAMPLE_CARDS; i++) {
 		s = &sample_cards[i];

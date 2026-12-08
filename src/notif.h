@@ -23,7 +23,7 @@ struct notif {
 	float timeout, volume, opacity;
 	int bat_dev, bat_role, bat_pct, origin, count;
 	WCHAR title[128], body[512], source[64];
-	uint8_t img[ICON_PX * ICON_PX * 4];
+	uint8_t *img;
 };
 
 struct notif_hist {
