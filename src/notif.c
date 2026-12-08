@@ -1202,6 +1202,10 @@ static int blind_test(void) {
 	fail += !notif_push(&n);
 	drain();
 	fail += !active || qn || notif_hist_read(0, NULL) != 3;
+	cur.origin = NO_PREVIEW;
+	ready = false;
+	drain();
+	fail += !active || notif_hist_read(0, NULL) != 3;
 	active = ready = false;
 	notif_hist_clear();
 	qh = qn = 0;
