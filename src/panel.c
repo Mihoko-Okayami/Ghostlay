@@ -141,7 +141,7 @@ static float lh(int f) {
 
 static void wtext(int f, const WCHAR *s, float x, float y, float w, float h, struct gx_color c, int fl) {
 	int n = 1;
-	gx_measure(fnt[f], s, w, GT_WRAP | GT_LINES(2) | fl, &n);
+	gx_measure(fnt[f], s, w, GT_WRAP | GT_LINES(2) | GT_ELLIPSIS | fl, &n);
 	n = n < 1 ? 1 : n;
 	text(f, s, x, y + (h - n * lh(f)) / 2, w, lh(f), c, GT_WRAP | GT_LINES(2) | GT_ELLIPSIS | fl);
 }
@@ -496,7 +496,7 @@ static void label_ic(float y, float h, enum str_id t, const WCHAR *sub, float ri
 	int n = 1, f = ix > 0 ? F_T20B : F_T20;
 	line(y);
 	if (sub) {
-		gx_measure(fnt[f], sub, w - ix, GT_WRAP | GT_LINES(2), &n);
+		gx_measure(fnt[f], sub, w - ix, GT_WRAP | GT_LINES(2) | GT_ELLIPSIS, &n);
 		n = n < 1 ? 1 : n;
 		ty = y + 1 + (h - 28 - 24.0f * n) / 2;
 		text(F_T22B, tr(t), x, ty, w, 28, col_rgb(C_TEXT), GT_ELLIPSIS);
