@@ -399,6 +399,8 @@ int cfg_selftest(void) {
 	WritePrivateProfileStringW(L"watch", L"angle", L"500", p);
 	WritePrivateProfileStringW(L"battery", L"tiers", L"50, 3,50,abc,20,96", p);
 	WritePrivateProfileStringW(L"notifications", L"distance", L"0.4", p);
+	WritePrivateProfileStringW(L"notifications", L"max_duration", L"1", p);
+	WritePrivateProfileStringW(L"notifications", L"udp_port", L"80", p);
 	WritePrivateProfileStringW(L"battery", L"volume", NULL, p);
 	cfg_defaults(&b);
 	cfg_read(p, &b);
@@ -406,8 +408,8 @@ int cfg_selftest(void) {
 		glog("cfg: alert volume without its key is %d, expected the notification volume %d", b.bat_volume, a.notif_volume);
 		fail++;
 	}
-	if (b.watch_size != 130 || b.watch_opacity != 10 || b.watch_angle != 180 || b.accent != DEFAULT_ACCENT || b.bat_ntiers != 4 || b.bat_tiers[0] != 95 || b.bat_tiers[1] != 50 || b.bat_tiers[2] != 20 || b.bat_tiers[3] != 5 || fabsf(b.notif_dist - 0.4f) > 1e-4f || b.bat_devices) {
-		glog("cfg: clamp/parse check failed (size %d, opacity %d, angle %d, accent %06X, tiers %d: %d %d %d %d, distance %.3f, devices %u)", b.watch_size, b.watch_opacity, b.watch_angle, b.accent, b.bat_ntiers, b.bat_tiers[0], b.bat_tiers[1], b.bat_tiers[2], b.bat_tiers[3], b.notif_dist, b.bat_devices);
+	if (b.watch_size != 130 || b.watch_opacity != 10 || b.watch_angle != 180 || b.accent != DEFAULT_ACCENT || b.bat_ntiers != 4 || b.bat_tiers[0] != 95 || b.bat_tiers[1] != 50 || b.bat_tiers[2] != 20 || b.bat_tiers[3] != 5 || fabsf(b.notif_dist - 0.4f) > 1e-4f || b.bat_devices || b.dur_max != 3 || b.udp_port != 1024) {
+		glog("cfg: clamp/parse check failed (size %d, opacity %d, angle %d, accent %06X, tiers %d: %d %d %d %d, distance %.3f, devices %u, max duration %d, port %d)", b.watch_size, b.watch_opacity, b.watch_angle, b.accent, b.bat_ntiers, b.bat_tiers[0], b.bat_tiers[1], b.bat_tiers[2], b.bat_tiers[3], b.notif_dist, b.bat_devices, b.dur_max, b.udp_port);
 		fail++;
 	}
 	if (signbit(cfg_snap(CR_NOTIF_HOFF, 0.5f)) || cfg_snap(CR_NOTIF_HOFF, 0.5f) != 0 || cfg_snap(CR_NOTIF_DIST, 1) != 1.2f || cfg_snap(CR_WATCH_ANGLE, 1) != 180) {
