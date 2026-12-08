@@ -240,14 +240,6 @@ static bool held(const HmdMatrix34_t *xf) {
 	return false;
 }
 
-static bool upright(const HmdMatrix34_t *xf) {
-	int i;
-	for (i = 0; i < ntgt; i++) {
-		if (tgt[i]->xf == xf && tgt[i]->ov->curve > 0) return true;
-	}
-	return false;
-}
-
 static void grab_start(int i, double now, bool trig) {
 	struct hand *h = &hands[i];
 	struct laser_target *t = h->hov;
@@ -329,9 +321,7 @@ static void move(struct hand *h, const HmdMatrix34_t *hd, float dt) {
 	if (hd && d > 0.15f) {
 		k = clampf(d / 4, 0, 1);
 		aim = v3_lerp(h->o, m34_pos(hd), k * k * (3 - 2 * k));
-		if (upright(t->xf)) {
-			aim.y = p.y;
-		}
+		aim.y = p.y;
 		if (v3_len(v3_sub(aim, p)) > 0.05f) {
 			r = m34_look(p, aim, v3(0, 1, 0));
 			*t->xf = m34_quat(q_slerp(q_from_m34(t->xf), q_from_m34(&r), fminf(1, dt * DAMP)), p);
@@ -702,7 +692,7 @@ int laser_selftest(void) {
 	fail += t_ck(fabsf(o.xf.m[0][3] - 0.1f) < 0.01f && fabsf(o.xf.m[2][3] + 1) < 0.01f && o.xf.m[2][2] > 0.99f && t_count(LE_PLACE) > 0, "grabbed target follows the ray");
 	t_n = 0;
 	t_run(&now, 1, 0);
-	fail += t_ck(t_seq(LE_DROP, -1, -1, -1) && !hands[1].grab && !hands[1].cap, "release drops it");
+	fail += t_ck(t_count(LE_DROP) == 1 && !hands[1].grab && !hands[1].cap, "release drops it");
 	t_n = 0;
 	t_ret = 0;
 	hands[1].grip = 1;
