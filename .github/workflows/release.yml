@@ -8,18 +8,13 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  build:
     runs-on: windows-2025
     timeout-minutes: 20
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
     defaults:
       run:
         shell: bash
     env:
-      TAG: ${{ github.event.release.tag_name }}
       VERSION: ${{ github.event.release.name || github.event.release.tag_name }}
     steps:
       - name: Check the version
@@ -48,6 +43,26 @@ jobs:
           echo "llvm-mingw ${url##*/}, OpenVR $tag"
       - name: Build
         run: clang -target x86_64-w64-mingw32 -std=c17 -Wall -Wextra -Werror -municode -DWIN32_LEAN_AND_MEAN -DCOBJMACROS -DNTDDI_VERSION=0x0A000006 -D_WIN32_WINNT=0x0A00 -isystem deps -DVERSION="\"$VERSION\"" -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--dependent-load-flag=0x800 -mwindows -o ghostlay.exe src/*.c -ld3d11 -ldxgi -ld2d1 -ldwrite -lole32 -luuid -lruntimeobject -lshcore -lws2_32 -liphlpapi -lwinmm
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ghostlay
+          path: ghostlay.exe
+          retention-days: 1
+  publish:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ghostlay
       - uses: actions/attest@v4
         with:
           subject-path: ghostlay.exe
@@ -57,4 +72,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" ghostlay.exe SHA256SUMS
