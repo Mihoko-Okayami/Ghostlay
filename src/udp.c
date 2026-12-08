@@ -537,7 +537,7 @@ static int loopback(void) {
 
 int udp_selftest(void) {
 	static struct notif n;
-	static const WCHAR bad[] = { L'a', 0xFFFD, L'b', 0xFFFD, L'c', 0 };
+	static const WCHAR bad[] = { L'a', 0xFFFD, L'b', 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, L'c', 0 };
 	char big[1100];
 	static const uint8_t lan4[4] = { 192, 168, 1, 10 }, lo4[4] = { 127, 0, 0, 1 }, any6[16] = { 0 }, lo6[16] = { [15] = 1 }, lan6[16] = { 0xFE, 0x80, [15] = 1 };
 	uint8_t b[16];
@@ -546,7 +546,7 @@ int udp_selftest(void) {
 	f += ck(parse("{\"messageType\":1,\"index\":0,\"timeout\":3.5,\"height\":175.0,\"opacity\":0,\"volume\":0.25,\"audioPath\":\"\",\"title\":\"Hello\",\"content\":\"World\",\"useBase64Icon\":false,\"icon\":\"warning\",\"sourceApp\":\"VRCX\"}", &n) && !wcscmp(n.title, L"Hello") && !wcscmp(n.body, L"World") && !wcscmp(n.source, L"VRCX") && n.timeout == 3.5f && fabsf(n.volume - 0.25f) < 1e-6f && n.opacity == 1 && n.icon == NI_WARNING && n.sfx == SFX_NONE, "xsoverlay fields");
 	f += ck(parse("{\"title\":\"VRCX\",\"content\":\"Mihoko Okayami has left\",\"sourceApp\":\"VRCX\"}", &n) && !wcscmp(n.title, L"VRCX") && !n.source[0], "source equal to the title is dropped");
 	f += ck(parse(" {\"title\":\"Caf\\u00e9 \\ud83d\\ude00 \\\"q\\\" \\\\ \\/\",\"content\":\"\xC3\xA9\xE4\xB8\xAD\xF0\x9F\x98\x80\\r\\nline2\\tend\"} ", &n) && !wcscmp(n.title, L"Caf\u00e9 \U0001F600 \"q\" \\ /") && !wcscmp(n.body, L"\u00e9\u4e2d\U0001F600\nline2 end") && n.icon == NI_DEFAULT && n.sfx == SFX_NOTIFY && n.timeout == 0.5f && fabsf(n.volume - 0.7f) < 1e-6f && !n.source[0], "escapes, utf-8 and defaults");
-	f += ck(parse("{\"title\":\"a\\ud800b\xFF" "c\"}", &n) && !wcscmp(n.title, bad), "invalid surrogate and utf-8");
+	f += ck(parse("{\"title\":\"a\\ud800b\xFF\xE0\x80\xAF" "c\"}", &n) && !wcscmp(n.title, bad), "invalid surrogate, invalid and overlong utf-8");
 	f += ck(!parse("{\"messageType\":2,\"title\":\"x\"}", &n) && parse("\xEF\xBB\xBF{\"messageType\":1.0,\"title\":\"bom\"}", &n) && !wcscmp(n.title, L"bom"), "messageType and byte order mark");
 	f += ck(parse("{\"title\":\"<b>Hi</b> <color=#FF0000>there</color><#00FF00>!\",\"content\":\"1 < 2 <3 <size=20>big</size> <Mihoko> a<b\"}", &n) && !wcscmp(n.title, L"Hi there!") && !wcscmp(n.body, L"1 < 2 <3 big <Mihoko> a<b"), "rich text");
 	f += ck(parse("{\"title\":\"A\\u2028B<br>C<BR>\",\"content\":\"x<br>y\\u0085z\\u2029<br=1>w\\u0090!\",\"sourceApp\":\"S<br>\\u0085T\"}", &n) && !wcscmp(n.title, L"A B C ") && !wcscmp(n.body, L"x\ny\nz\n\nw !") && !wcscmp(n.source, L"S  T"), "line breaks");
