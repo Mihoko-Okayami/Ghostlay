@@ -812,7 +812,7 @@ bool notif_update(double dt) {
 	ovl_width(&ov, 0.45f * g_cfg.notif_size / 100);
 	ovl_alpha(&ov, a * cur.opacity);
 	ovl_show(&ov, ready);
-	return true;
+	return ready;
 }
 
 void notif_preview(bool v) {
