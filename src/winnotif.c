@@ -914,6 +914,34 @@ static int split_test(void) {
 	return f;
 }
 
+static DWORD fni(DWORD *b, DWORD at, const WCHAR *name, bool more) {
+	FILE_NOTIFY_INFORMATION *e = (void *)((char *)b + at);
+	DWORD n = (DWORD)(wcslen(name) * sizeof(WCHAR)), next = (offsetof(FILE_NOTIFY_INFORMATION, FileName) + n + 3) & ~3u;
+	e->NextEntryOffset = more ? next : 0;
+	e->FileNameLength = n;
+	memcpy(e->FileName, name, n);
+	return at + next;
+}
+
+static int dbfile_test(void) {
+	static const struct { const WCHAR *name[3]; bool want; const char *what; } t[] = {
+		{ { L"wpndatabase.db-shm" }, false, "shm alone ignored" },
+		{ { L"wpndatabase.db-shm", L"WPNDATABASE.DB-WAL" }, true, "wal after shm" },
+		{ { L"appdb.dat", L"wpndatabase.db" }, true, "database after another file" },
+		{ { L"appdb.dat", L"wpndatabase.db-journal", L"wpndatabase" }, false, "other files ignored" },
+	};
+	static DWORD b[64];
+	DWORD at;
+	int f = 0, i, j;
+	for (i = 0; i < (int)ARRAYSIZE(t); i++) {
+		for (at = 0, j = 0; j < 3 && t[i].name[j]; j++) {
+			at = fni(b, at, t[i].name[j], j < 2 && t[i].name[j + 1]);
+		}
+		f += ck(db_file(b, at) == t[i].want, t[i].what);
+	}
+	return f;
+}
+
 static int card_test(struct ctx *c) {
 	static const char srv[] = "<toast><visual><binding template=\"ToastGeneric\"><text>Mihoko-Okayami (#general, Test Server)</text><text>one</text><text></text><text>two</text></binding></visual><audio silent=\"true\"/></toast>";
 	static const char dm[] = "<toast><visual><binding template=\"ToastGeneric\"><text>Mihoko-Okayami</text></binding></visual></toast>";
@@ -1008,7 +1036,7 @@ int winnotif_selftest(void) {
 	int f;
 	if (!c) return 1;
 	notif_tap = capture;
-	f = xml_test(&c->t) + path_test() + split_test() + card_test(c) + sql_test(c);
+	f = xml_test(&c->t) + path_test() + split_test() + dbfile_test() + card_test(c) + sql_test(c);
 	notif_tap = NULL;
 	ctx_free(c);
 	return f;
