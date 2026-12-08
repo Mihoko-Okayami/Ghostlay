@@ -297,7 +297,6 @@ static void rate(void) {
 
 static void vr_devices(void) {
 	TrackedDeviceIndex_t i;
-	if (!g_sys) return;
 	rate();
 	g_dev.hmd = g_sys->IsTrackedDeviceConnected(0) ? 0 : VR_NO_DEV;
 	g_dev.left = g_sys->GetTrackedDeviceIndexForControllerRole(ETrackedControllerRole_TrackedControllerRole_LeftHand);
@@ -386,7 +385,6 @@ bool vr_alive(void) {
 void vr_events(void) {
 	struct VREvent_t e;
 	bool devs = false;
-	if (!g_sys) return;
 	while (g_sys->PollNextEvent(&e, sizeof(e))) {
 		switch (e.eventType) {
 		case EVREventType_VREvent_Quit:
@@ -414,7 +412,6 @@ void vr_events(void) {
 void vr_poses(void) {
 	float since = 0, p = photons_s;
 	uint64_t frame = 0;
-	if (!g_sys) return;
 	if (g_sys->GetTimeSinceLastVsync(&since, &frame) && frame_s > since) {
 		p += frame_s - since;
 	}
@@ -423,9 +420,7 @@ void vr_poses(void) {
 
 uint64_t vr_adapter(void) {
 	uint64_t luid = 0;
-	if (g_sys) {
-		g_sys->GetOutputDevice(&luid, ETextureType_TextureType_DirectX, NULL);
-	}
+	g_sys->GetOutputDevice(&luid, ETextureType_TextureType_DirectX, NULL);
 	return luid;
 }
 
@@ -437,7 +432,6 @@ const HmdMatrix34_t *vr_pose(TrackedDeviceIndex_t d) {
 float vr_prop_float(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, float def) {
 	ETrackedPropertyError e = ETrackedPropertyError_TrackedProp_Success;
 	float v;
-	if (!g_sys || d >= VR_MAX_DEV) return def;
 	v = g_sys->GetFloatTrackedDeviceProperty(d, p, &e);
 	return e == ETrackedPropertyError_TrackedProp_Success ? v : def;
 }
@@ -445,7 +439,6 @@ float vr_prop_float(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, float def)
 bool vr_prop_bool(TrackedDeviceIndex_t d, ETrackedDeviceProperty p) {
 	ETrackedPropertyError e = ETrackedPropertyError_TrackedProp_Success;
 	bool v;
-	if (!g_sys || d >= VR_MAX_DEV) return false;
 	v = g_sys->GetBoolTrackedDeviceProperty(d, p, &e);
 	return e == ETrackedPropertyError_TrackedProp_Success && v;
 }
@@ -453,8 +446,6 @@ bool vr_prop_bool(TrackedDeviceIndex_t d, ETrackedDeviceProperty p) {
 int vr_prop_str(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, char *out, int cap) {
 	ETrackedPropertyError e = ETrackedPropertyError_TrackedProp_Success;
 	uint32_t n;
-	out[0] = 0;
-	if (!g_sys || d >= VR_MAX_DEV) return 0;
 	n = g_sys->GetStringTrackedDeviceProperty(d, p, out, (uint32_t)cap, &e);
 	if (e != ETrackedPropertyError_TrackedProp_Success || !n || n > (uint32_t)cap) {
 		out[0] = 0;
@@ -479,7 +470,7 @@ void vr_autolaunch(bool on) {
 	WCHAR wp[MAX_PATH];
 	char path[MAX_PATH * 3];
 	bool ok;
-	if (!g_apps || autolaunch == (int)on) return;
+	if (autolaunch == (int)on) return;
 	autolaunch = on;
 	swprintf(wp, MAX_PATH, L"%ls\\ghostlay.vrmanifest", g_app.data);
 	to_utf8(wp, path, sizeof(path));
@@ -511,7 +502,6 @@ bool vr_input_manifest(const char *path) {
 uint64_t vr_input_handle(int kind, const char *name) {
 	uint64_t h = 0;
 	EVRInputError e;
-	if (!g_inp) return 0;
 	if (kind == VI_SET) {
 		e = g_inp->GetActionSetHandle((char *)name, &h);
 	} else if (kind == VI_ACTION) {
@@ -525,14 +515,14 @@ uint64_t vr_input_handle(int kind, const char *name) {
 
 void vr_input_sync(uint64_t set, uint64_t over, uint64_t dev) {
 	struct VRActiveActionSet_t a[2] = { { set, 0, 0, 0, 0 }, { over, dev, 0, 0, k_nActionSetOverlayGlobalPriorityMax } };
-	if (!g_inp || !set) return;
+	if (!set) return;
 	ck(g_inp->UpdateActionState(a, sizeof(a[0]), over ? 2 : 1), "UpdateActionState");
 }
 
 bool vr_analog(uint64_t action, uint64_t src, float *x, float *y) {
 	struct InputAnalogActionData_t d;
 	bool ok;
-	ok = g_inp && action && g_inp->GetAnalogActionData(action, &d, sizeof(d), src) == EVRInputError_VRInputError_None && d.bActive;
+	ok = action && g_inp->GetAnalogActionData(action, &d, sizeof(d), src) == EVRInputError_VRInputError_None && d.bActive;
 	*x = ok ? d.x : 0;
 	*y = ok ? d.y : 0;
 	return ok;
@@ -544,7 +534,6 @@ bool ovl_create(struct ovl *o, const char *key, const char *name) {
 	o->alpha = 1;
 	o->width = 1;
 	o->rgb = 0xFFFFFF;
-	if (!g_ovr) return false;
 	e = g_ovr->CreateOverlay((char *)key, (char *)name, &o->h);
 	if (e != EVROverlayError_VROverlayError_None) {
 		glog("CreateOverlay %s: %d", key, (int)e);
@@ -557,7 +546,7 @@ bool ovl_create(struct ovl *o, const char *key, const char *name) {
 }
 
 void ovl_destroy(struct ovl *o) {
-	if (o->h && g_ovr) {
+	if (o->h) {
 		g_ovr->DestroyOverlay(o->h);
 	}
 	memset(o, 0, sizeof(*o));
