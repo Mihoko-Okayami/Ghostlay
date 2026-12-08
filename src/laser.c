@@ -318,6 +318,7 @@ static void grip(int i, double now) {
 static void move(struct hand *h, const HmdMatrix34_t *hd, float dt) {
 	struct laser_target *t = h->cap;
 	struct v3 p, aim;
+	HmdMatrix34_t r;
 	float d, k;
 	h->gdist = clampf(h->gdist + push * PUSH * dt, 0.01f, 5);
 	p = v3_lerp(m34_pos(t->xf), v3_add(v3_add(h->o, v3_mul(h->d, h->gdist)), m34_vec(t->xf, h->goff)), fminf(1, dt * DAMP));
@@ -332,7 +333,8 @@ static void move(struct hand *h, const HmdMatrix34_t *hd, float dt) {
 			aim.y = p.y;
 		}
 		if (v3_len(v3_sub(aim, p)) > 0.05f) {
-			*t->xf = m34_look(p, aim, v3(0, 1, 0));
+			r = m34_look(p, aim, v3(0, 1, 0));
+			*t->xf = m34_quat(q_slerp(q_from_m34(t->xf), q_from_m34(&r), fminf(1, dt * DAMP)), p);
 		}
 	}
 	t->fn(t, LE_PLACE, 0, 0);
