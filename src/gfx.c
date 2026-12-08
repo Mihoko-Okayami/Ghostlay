@@ -395,8 +395,6 @@ bool gfx_init(uint64_t adapter, bool warp) {
 			glog("gfx: %ls missing, using Segoe UI", want[i]);
 		}
 	}
-	gx_measure(gx_font(GF_DISPLAY, 22, 600), L"0123456789:%", 0, GT_TNUM, NULL);
-	gx_measure(gx_font(GF_TEXT, 20, 500), L"Headset 0123456789", 0, 0, NULL);
 	dev_ensure();
 	return true;
 }
