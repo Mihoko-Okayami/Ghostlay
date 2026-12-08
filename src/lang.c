@@ -2994,7 +2994,7 @@ static int lang_match(const WCHAR *t) {
 	if (!n) return -1;
 	if (n == 2 && !_wcsnicmp(t, L"es", 2)) return !t[2] || tag_has(t, L"ES") ? LANG_ES : LANG_ES419;
 	if (n == 2 && !_wcsnicmp(t, L"zh", 2)) return tag_has(t, L"Hant") || (!tag_has(t, L"Hans") && (tag_has(t, L"TW") || tag_has(t, L"HK") || tag_has(t, L"MO"))) ? LANG_ZH_HANT : LANG_ZH_HANS;
-	if (n == 2 && (!_wcsnicmp(t, L"nb", 2) || !_wcsnicmp(t, L"nn", 2) || !_wcsnicmp(t, L"no", 2))) return LANG_NB;
+	if (n == 2 && (!_wcsnicmp(t, L"nn", 2) || !_wcsnicmp(t, L"no", 2))) return LANG_NB;
 	for (i = 0; i < LANG_COUNT; i++) {
 		k = wcscspn(lang_codes[i], L"-");
 		if (k == n && !_wcsnicmp(lang_codes[i], t, n)) return i;
@@ -3126,7 +3126,7 @@ static int strings_test(void) {
 static int pick_test(void) {
 	static const struct { const WCHAR *list; int want; } c[] = {
 		{ L"fr-FR\0en-US\0", LANG_FR }, { L"tr-TR\0de-DE\0", LANG_DE }, { L"es-MX\0", LANG_ES419 }, { L"es-ES\0", LANG_ES }, { L"es\0", LANG_ES }, { L"es-419\0", LANG_ES419 },
-		{ L"zh-TW\0", LANG_ZH_HANT }, { L"zh-Hant-HK\0", LANG_ZH_HANT }, { L"zh-HK\0", LANG_ZH_HANT }, { L"zh-CN\0", LANG_ZH_HANS }, { L"zh-Hans-SG\0", LANG_ZH_HANS }, { L"zh-Hans-HK\0", LANG_ZH_HANS }, { L"nn-NO\0", LANG_NB },
+		{ L"zh-TW\0", LANG_ZH_HANT }, { L"zh-Hant-HK\0", LANG_ZH_HANT }, { L"zh-HK\0", LANG_ZH_HANT }, { L"zh-CN\0", LANG_ZH_HANS }, { L"zh-Hans-SG\0", LANG_ZH_HANS }, { L"zh-Hans-HK\0", LANG_ZH_HANS }, { L"nn-NO\0", LANG_NB }, { L"nb-NO\0", LANG_NB },
 		{ L"pt-PT\0", LANG_PT }, { L"fil-PH\0fi-FI\0", LANG_FI }, { L"fil-PH\0", LANG_EN }, { L"\0", LANG_EN }, { L"ja-JP\0", LANG_JA }, { L"uk-UA\0ru-RU\0", LANG_UK }, { L"en-GB\0fr-FR\0", LANG_EN },
 	};
 	int fail = 0, i, got;
