@@ -89,8 +89,7 @@ static void tw_set(struct tween *t, float a, float b, double now, float dur, int
 }
 
 static float pv(int k, int n, int c) {
-	if (n < 0) return c ? 0 : prof[k][0][0];
-	return prof[k][n][c];
+	return n < 0 ? 0 : prof[k][n][c];
 }
 
 static void bake(struct ovl *o, int k) {
