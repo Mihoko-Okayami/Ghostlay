@@ -375,8 +375,13 @@ static bool run(double now, float dt) {
 	bool fast = false;
 	int i;
 	for (i = 0; i < 2; i++) {
+		if (!armed) {
+			hands[i].down = hands[i].trig > UP_AT;
+			hands[i].gripped = hands[i].grip > GRIP_OFF;
+		}
 		fast |= step(i, now, dt);
 	}
+	armed = true;
 	return fast;
 }
 
@@ -502,12 +507,7 @@ bool laser_update(double dt) {
 	for (i = 0; i < 2; i++) {
 		live |= vr_analog(a_click, hands[i].src, &hands[i].trig, &f);
 		vr_analog(a_grab, hands[i].src, &hands[i].grip, &f);
-		if (!armed) {
-			hands[i].down = hands[i].trig > UP_AT;
-			hands[i].gripped = hands[i].grip > GRIP_OFF;
-		}
 	}
-	armed = true;
 	vr_analog(a_push, 0, &f, &push);
 	push = fabsf(f) > fabsf(push) ? 0 : copysignf(fmaxf(0, (fabsf(push) - STICK_DZ) / (1 - STICK_DZ)), push);
 	if (s >= 0 && vr_analog(a_stick, hands[s].src, &stick_x, &stick_y)) {
@@ -649,6 +649,7 @@ int laser_selftest(void) {
 	fail += t_ck(t_seq(LE_DOWN, LE_LEAVE, LE_UP, -1) && t_x < 0 && !hands[1].cap && t.hand < 0, "press released when the overlay hides");
 	o.shown = true;
 	t_n = 0;
+	armed = hands[1].down = false;
 	t_run(&now, 2, 1);
 	t_run(&now, 1, 0);
 	fail += t_ck(t_seq(LE_MOVE, -1, -1, -1), "a trigger held while the overlay comes back does not press");
