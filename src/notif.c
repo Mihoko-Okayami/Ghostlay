@@ -204,11 +204,24 @@ static void insert(const struct notif *n, int at) {
 	qn++;
 }
 
+static void log_drops(double wait) {
+	double t = now_s();
+	long d = 0;
+	AcquireSRWLockExclusive(&lk);
+	if (drops && t - drop_t >= wait) {
+		d = drops;
+		drops = 0;
+		drop_t = t;
+	}
+	ReleaseSRWLockExclusive(&lk);
+	if (d) {
+		glog("notifications not shown, kept as missed: %ld (queue full, or more than %d Discord cards waiting)", d, DISCORD_CAP);
+	}
+}
+
 bool notif_push(const struct notif *n) {
 	bool bat = notif_bat(n->icon), drop, ok, cut;
 	int lead;
-	long d = 0;
-	double t = now_s();
 	SYSTEMTIME st;
 #ifdef GL_TESTS
 	if (notif_tap) return notif_tap(n);
@@ -245,20 +258,10 @@ bool notif_push(const struct notif *n) {
 	} else if (ok) {
 		own(slot(qn++), n);
 	}
-	if ((!ok && !bat) || drop || cut) {
-		drops++;
-		if (t - drop_t >= 5) {
-			d = drops;
-			drops = 0;
-			drop_t = t;
-		}
-	}
+	drops += (!ok && !bat) || drop || cut;
 	ReleaseSRWLockExclusive(&lk);
 	if (ok) {
 		app_wake();
-	}
-	if (d) {
-		glog("notifications not shown, kept as missed: %ld (queue full, or more than %d Discord cards waiting)", d, DISCORD_CAP);
 	}
 	return ok;
 }
@@ -744,6 +747,7 @@ bool notif_update(double dt) {
 	HmdMatrix34_t m;
 	SYSTEMTIME st;
 	bool lost;
+	log_drops(5);
 	if (active && !on && !always(&cur) && !ready) {
 		active = false;
 	} else if (active && !on && !always(&cur) && now - start < dur) {
@@ -853,6 +857,7 @@ void notif_init(void) {
 }
 
 void notif_shutdown(void) {
+	log_drops(0);
 	ovl_destroy(&ov);
 	gx_tex_free(tex);
 	gx_bmp_free(bmp);
@@ -1368,11 +1373,18 @@ int notif_selftest(void) {
 	}
 	notif_hist_clear();
 	test_card(&n);
+	drops = 0;
+	drop_t = now_s();
 	for (i = 0; i < NOTIF_CAP + 2; i++) {
 		n.icon = i == 3 ? NI_BATTERY : i == NOTIF_CAP + 1 ? NI_CHARGE_ON : NI_DEFAULT;
 		swprintf(n.title, ARRAYSIZE(n.title), L"%d", i);
 		fail += notif_push(&n) != (i != NOTIF_CAP);
 	}
+	log_drops(5);
+	fail += drops != 2;
+	drop_t -= 5;
+	log_drops(5);
+	fail += drops != 0;
 	for (i = 0; i < NOTIF_CAP; i++) {
 		fail += !pop() || _wtoi(cur.title) != want[i];
 	}
