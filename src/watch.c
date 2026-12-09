@@ -967,7 +967,7 @@ static int input(struct laser_target *t, int ev, float x, float y) {
 	case LE_UP:
 		k = target(x, y);
 		press(T_NONE, 0);
-		if (k == was) {
+		if (k == was && x >= 0) {
 			activate(k);
 		}
 		break;
@@ -1552,6 +1552,7 @@ static int pop_test(void) {
 		sync_popup();
 		fail += ck(w.scroll == cnt[i].max, "sync keeps the tracker scroll clamped");
 		fail += ck(!input(&w.lt, LE_DOWN, 300, LOW_Y + 50) && !input(&w.lt, LE_UP, 300, LOW_Y + 50) && w.popup && w.scroll == cnt[i].max, "a click in the tracker popup does nothing");
+		fail += ck(!input(&w.lt, LE_DOWN, 300, 200) && !input(&w.lt, LE_UP, -1, -1) && w.popup, "a click on the clock released off the watch keeps the popup");
 		run_stick(&now, 0, 1, 2);
 		fail += ck(w.scroll == 0, "tracker popup clamped at the top");
 		run_stick(&now, 0, -1, 2);
