@@ -202,7 +202,7 @@ bool write_file(const WCHAR *path, const char *s, int n) {
 	if (r == (DWORD)n && !memcmp(old, s, n)) return true;
 	swprintf(tmp, MAX_PATH, L"%ls.tmp", path);
 	h = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-	ok = h != INVALID_HANDLE_VALUE && WriteFile(h, s, n, &r, NULL) && r == (DWORD)n;
+	ok = h != INVALID_HANDLE_VALUE && WriteFile(h, s, n, &r, NULL) && r == (DWORD)n && FlushFileBuffers(h);
 	if (h != INVALID_HANDLE_VALUE) {
 		CloseHandle(h);
 	}
