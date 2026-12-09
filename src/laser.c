@@ -34,6 +34,7 @@
 #define HANDS(p, m, i, o) SRC("left", p, m, i, o) "," SRC("right", p, m, i, o)
 #define STICK(p, m) HANDS(p, m, "position", SCR "/in/stick")
 #define BIND(t, s, k) "{\"controller_type\":\"" t "\",\"name\":\"Ghostlay defaults\",\"bindings\":{\"" ACT "\":{\"sources\":[" HANDS("trigger", "trigger", "pull", ACT "/in/click") "," s "]},\"" SCR "\":{\"sources\":[" k "]}}}\n"
+#define JOY(t) BIND(t, HANDS("grip", "trigger", "pull", ACT "/in/grab") "," SRC("right", "joystick", "joystick", "position", ACT "/in/pushpull"), STICK("joystick", "joystick"))
 
 enum { CT_CURSOR, CT_LOCKED, CT_DROP, CT_COUNT };
 
@@ -119,11 +120,13 @@ static void set_tex(struct hand *h, int k) {
 static bool manifest(void) {
 	static const struct { const char *type, *body; } b[] = {
 		{ "knuckles", BIND("knuckles", HANDS("grip", "force_sensor", "force", ACT "/in/grab") "," SRC("right", "thumbstick", "joystick", "position", ACT "/in/pushpull"), STICK("thumbstick", "joystick")) },
-		{ "oculus_touch", BIND("oculus_touch", HANDS("grip", "trigger", "pull", ACT "/in/grab") "," SRC("right", "joystick", "joystick", "position", ACT "/in/pushpull"), STICK("joystick", "joystick")) },
+		{ "oculus_touch", JOY("oculus_touch") },
+		{ "hpmotioncontroller", JOY("hpmotioncontroller") },
+		{ "vive_cosmos_controller", JOY("vive_cosmos_controller") },
 		{ "vive_controller", BIND("vive_controller", HANDS("grip", "scalar_constant", "value", ACT "/in/grab") "," HANDS("trackpad", "trackpad", "position", ACT "/in/pushpull"), STICK("trackpad", "trackpad")) },
 		{ "holographic_controller", BIND("holographic_controller", HANDS("grip", "scalar_constant", "value", ACT "/in/grab") "," SRC("right", "joystick", "joystick", "position", ACT "/in/pushpull"), STICK("joystick", "joystick")) },
 	};
-	static const char actions[] = "{\"default_bindings\":[" DEF("knuckles") "," DEF("oculus_touch") "," DEF("vive_controller") "," DEF("holographic_controller") "],\"actions\":[{\"name\":\"" ACT "/in/click\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/grab\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/pushpull\",\"type\":\"vector2\",\"requirement\":\"optional\"},{\"name\":\"" SCR "/in/stick\",\"type\":\"vector2\",\"requirement\":\"optional\"}],\"action_sets\":[{\"name\":\"" ACT "\",\"usage\":\"leftright\"},{\"name\":\"" SCR "\",\"usage\":\"leftright\"}],\"localization\":[{\"language_tag\":\"en_US\",\"" ACT "\":\"Ghostlay\",\"" ACT "/in/click\":\"Click and drag\",\"" ACT "/in/grab\":\"Grab the configuration panel\",\"" ACT "/in/pushpull\":\"Push or pull a grabbed panel\",\"" SCR "\":\"Ghostlay scrolling\",\"" SCR "/in/stick\":\"Scroll the settings, the history or the tracker list\"}]}\n";
+	static const char actions[] = "{\"default_bindings\":[" DEF("knuckles") "," DEF("oculus_touch") "," DEF("vive_controller") "," DEF("holographic_controller") "," DEF("hpmotioncontroller") "," DEF("vive_cosmos_controller") "],\"actions\":[{\"name\":\"" ACT "/in/click\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/grab\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/pushpull\",\"type\":\"vector2\",\"requirement\":\"optional\"},{\"name\":\"" SCR "/in/stick\",\"type\":\"vector2\",\"requirement\":\"optional\"}],\"action_sets\":[{\"name\":\"" ACT "\",\"usage\":\"leftright\"},{\"name\":\"" SCR "\",\"usage\":\"leftright\"}],\"localization\":[{\"language_tag\":\"en_US\",\"" ACT "\":\"Ghostlay\",\"" ACT "/in/click\":\"Click and drag\",\"" ACT "/in/grab\":\"Grab the configuration panel\",\"" ACT "/in/pushpull\":\"Push or pull a grabbed panel\",\"" SCR "\":\"Ghostlay scrolling\",\"" SCR "/in/stick\":\"Scroll the settings, the history or the tracker list\"}]}\n";
 	WCHAR dir[MAX_PATH], p[MAX_PATH];
 	char u[MAX_PATH * 3];
 	int i, bad = 0;
