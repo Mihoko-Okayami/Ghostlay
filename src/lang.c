@@ -653,7 +653,7 @@ static const WCHAR *const t_es419[S_COUNT] = {
 	[S_WP_LEFT] = L"Izquierda",
 	[S_WP_RIGHT] = L"Derecha",
 	[S_WP_SIZE] = L"Tamaño del reloj",
-	[S_WP_SIZE_SUB] = L"Predeterminado: 12,7 cm de ancho",
+	[S_WP_SIZE_SUB] = L"Predeterminado: 12.7 cm de ancho",
 	[S_WP_ANGLE] = L"Ángulo de visión",
 	[S_WP_ANGLE_SUB] = L"Cuánto puede inclinarse antes de ocultarse",
 	[S_WP_OPACITY] = L"Opacidad",
@@ -3174,6 +3174,11 @@ int lang_selftest(void) {
 			}
 		}
 		fail += !fmt_ampm(&t)[0];
+		fmt_num(b, 128, 12.7, 1, NULL);
+		if (!wcsstr(tr(S_WP_SIZE_SUB), b)) {
+			glog("lang: the watch size subtitle of %ls does not use the decimal separator of its locale", lang_codes[l]);
+			fail++;
+		}
 	}
 	g_cfg.lang = LANG_EN;
 	fmt_date_wd(b, 128, &t, 0);
