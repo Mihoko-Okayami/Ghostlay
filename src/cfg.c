@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <wchar.h>
 #include <windows.h>
@@ -297,20 +298,18 @@ static bool cfg_read(const WCHAR *path, struct cfg *c) {
 }
 
 static bool cfg_write(const WCHAR *path, const struct cfg *c) {
-	bool ok = true;
-	WCHAR b[2048];
-	int s, n, i;
+	WCHAR v[256];
+	char b[4096];
+	int n = 0, s, i;
 	for (s = 0; s < (int)ARRAYSIZE(sections); s++) {
-		n = 0;
+		n += snprintf(b + n, sizeof(b) - n, "[%ls]\r\n", sections[s]);
 		for (i = 0; i < NFIELDS; i++) {
 			if (fields[i].sec != s) continue;
-			n += swprintf(b + n, (int)ARRAYSIZE(b) - 1 - n, L"%ls=", fields[i].key);
-			n += format(&fields[i], c, b + n, (int)ARRAYSIZE(b) - 1 - n) + 1;
+			format(&fields[i], c, v, (int)ARRAYSIZE(v));
+			n += snprintf(b + n, sizeof(b) - n, "%ls=%ls\r\n", fields[i].key, v);
 		}
-		b[n] = 0;
-		ok &= WritePrivateProfileSectionW(sections[s], b, path) != 0;
 	}
-	return ok;
+	return write_file(path, b, n);
 }
 
 void cfg_load(void) {
@@ -358,7 +357,7 @@ void cfg_flush(void) {
 #ifdef GL_TESTS
 int cfg_selftest(void) {
 	static const struct { const WCHAR *f; int want; } tf[] = { { L"HH:mm", 1 }, { L"H:mm", 1 }, { L"h:mm tt", 0 }, { L"hh:mm tt", 0 }, { L"tt h:mm", 0 }, { L"'H'h:mm", 0 }, { L"HH' h 'mm", 1 }, { L"H' h 'mm", 1 }, { L"'h'H:mm", 1 }, { L"mm:ss", -1 }, { L"", -1 } };
-	WCHAR p[MAX_PATH], fa[256], fb[256];
+	WCHAR p[MAX_PATH], t[MAX_PATH], fa[256], fb[256];
 	char ua[256], ub[256];
 	DWORD n;
 	struct cfg a = { .lang = LANG_ZH_HANT, .wrist = WRIST_RIGHT, .watch_size = 115, .watch_opacity = 45, .watch_angle = 95, .clock24 = true, .accent = 0x7CC8FF, .notif_dist = 0.8f, .notif_angle = 10, .notif_hoff = 0.12f, .notif_size = 150, .dur_min = 3, .dur_max = 20, .notif_volume = 40, .bat_volume = 85, .udp_port = 42100, .bat_ntiers = 2, .bat_tiers = { 40, 10 }, .bat_devices = BDEV_HMD | BDEV_TRK, .bat_charge = true }, b;
@@ -416,6 +415,13 @@ int cfg_selftest(void) {
 		glog("cfg: slider snap gives %g at the middle of horizontal offset", cfg_snap(CR_NOTIF_HOFF, 0.5f));
 		fail++;
 	}
+	SetFileAttributesW(p, FILE_ATTRIBUTE_READONLY);
+	swprintf(t, MAX_PATH, L"%ls.tmp", p);
+	if (cfg_write(p, &a) || GetFileAttributesW(t) != INVALID_FILE_ATTRIBUTES) {
+		glog("cfg: a read-only file is reported as saved or keeps a temporary file");
+		fail++;
+	}
+	SetFileAttributesW(p, FILE_ATTRIBUTE_NORMAL);
 	write_file(p, "", 0);
 	if (cfg_read(p, &b)) {
 		glog("cfg: an empty file is read as a config");

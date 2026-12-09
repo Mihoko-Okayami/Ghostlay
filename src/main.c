@@ -189,22 +189,28 @@ void put(WCHAR *d, int cap, const WCHAR *s) {
 	}
 }
 
-void write_file(const WCHAR *path, const char *s, int n) {
+bool write_file(const WCHAR *path, const char *s, int n) {
 	static char old[8192];
+	WCHAR tmp[MAX_PATH];
 	DWORD r = 0;
+	bool ok;
 	HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 	if (h != INVALID_HANDLE_VALUE) {
 		ReadFile(h, old, sizeof(old), &r, NULL);
 		CloseHandle(h);
 	}
-	if (r == (DWORD)n && !memcmp(old, s, n)) return;
-	h = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-	if (h == INVALID_HANDLE_VALUE || !WriteFile(h, s, n, &r, NULL) || r != (DWORD)n) {
-		glog("cannot write %ls", wcsrchr(path, L'\\') ? wcsrchr(path, L'\\') + 1 : path);
-	}
+	if (r == (DWORD)n && !memcmp(old, s, n)) return true;
+	swprintf(tmp, MAX_PATH, L"%ls.tmp", path);
+	h = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	ok = h != INVALID_HANDLE_VALUE && WriteFile(h, s, n, &r, NULL) && r == (DWORD)n;
 	if (h != INVALID_HANDLE_VALUE) {
 		CloseHandle(h);
 	}
+	ok = ok && MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING);
+	if (!ok) {
+		DeleteFileW(tmp);
+	}
+	return ok;
 }
 
 bool worker_start(struct worker *w, HANDLE stop, LPTHREAD_START_ROUTINE fn, void *arg) {

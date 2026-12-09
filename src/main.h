@@ -44,7 +44,7 @@ int clampi(int v, int lo, int hi);
 float clampf(float v, float lo, float hi);
 void app_name(const WCHAR *id, WCHAR *out, int cap);
 void put(WCHAR *d, int cap, const WCHAR *s);
-void write_file(const WCHAR *path, const char *s, int n);
+bool write_file(const WCHAR *path, const char *s, int n);
 bool worker_start(struct worker *w, HANDLE stop, LPTHREAD_START_ROUTINE fn, void *arg);
 bool worker_stop(struct worker *w, DWORD ms, const char *name);
 

@@ -126,15 +126,18 @@ static bool manifest(void) {
 	static const char actions[] = "{\"default_bindings\":[" DEF("knuckles") "," DEF("oculus_touch") "," DEF("vive_controller") "," DEF("holographic_controller") "],\"actions\":[{\"name\":\"" ACT "/in/click\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/grab\",\"type\":\"vector1\",\"requirement\":\"suggested\"},{\"name\":\"" ACT "/in/pushpull\",\"type\":\"vector2\",\"requirement\":\"optional\"},{\"name\":\"" SCR "/in/stick\",\"type\":\"vector2\",\"requirement\":\"optional\"}],\"action_sets\":[{\"name\":\"" ACT "\",\"usage\":\"leftright\"},{\"name\":\"" SCR "\",\"usage\":\"leftright\"}],\"localization\":[{\"language_tag\":\"en_US\",\"" ACT "\":\"Ghostlay\",\"" ACT "/in/click\":\"Click and drag\",\"" ACT "/in/grab\":\"Grab the configuration panel\",\"" ACT "/in/pushpull\":\"Push or pull a grabbed panel\",\"" SCR "\":\"Ghostlay scrolling\",\"" SCR "/in/stick\":\"Scroll the settings, the history or the tracker list\"}]}\n";
 	WCHAR dir[MAX_PATH], p[MAX_PATH];
 	char u[MAX_PATH * 3];
-	int i;
+	int i, bad = 0;
 	swprintf(dir, MAX_PATH, L"%ls\\input", g_app.data);
 	CreateDirectoryW(dir, NULL);
 	for (i = 0; i < (int)ARRAYSIZE(b); i++) {
 		swprintf(p, MAX_PATH, L"%ls\\bindings_%hs.json", dir, b[i].type);
-		write_file(p, b[i].body, (int)strlen(b[i].body));
+		bad += !write_file(p, b[i].body, (int)strlen(b[i].body));
 	}
 	swprintf(p, MAX_PATH, L"%ls\\actions.json", dir);
-	write_file(p, actions, (int)strlen(actions));
+	bad += !write_file(p, actions, (int)strlen(actions));
+	if (bad) {
+		glog("cannot write %d of the input files", bad);
+	}
 	to_utf8(p, u, sizeof(u));
 	return vr_input_manifest(u);
 }
