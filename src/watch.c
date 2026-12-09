@@ -862,7 +862,7 @@ static void sync_popup(void) {
 static void read_rows(void) {
 	uint32_t top = 0;
 	int k = (int)floorf(w.scroll), n, i, d = 0;
-	if (k < w.hn) {
+	if (k < w.hn && w.scroll > 0) {
 		top = w.rows[k].id;
 	}
 	n = notif_hist_read(HIST_CAP, w.rows);
@@ -1695,6 +1695,13 @@ static int anchor_test(void) {
 	sync_notif();
 	fail += ck(w.scroll == 4 && w.rows[5].seen, "a seen entry keeps the scroll");
 	fail += ck(w.missed == notif_badge(b, ARRAYSIZE(b)) && !wcscmp(w.badge, b), "badge follows the seen entry in the same frame");
+	w.scroll = 0;
+	for (i = 0; i < 2; i++) {
+		swprintf(n.title, ARRAYSIZE(n.title), L"c%d", i);
+		notif_push(&n);
+	}
+	sync_notif();
+	fail += ck(w.scroll == 0 && !wcscmp(w.rows[0].title, L"c1"), "new entries show at the top");
 	hist_show(false);
 	notif_dnd_set(false);
 	sync_notif();
