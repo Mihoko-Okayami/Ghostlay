@@ -182,10 +182,6 @@ static int hit_at(float x, float y) {
 	return W_NONE;
 }
 
-static int st(int id) {
-	return !id ? 0 : active == id ? 2 : !active && hover == id;
-}
-
 static int range_of(int id) {
 	static const struct { int id, r; } sliders[] = { { W_SIZE, CR_WATCH_SIZE }, { W_ANGLE, CR_WATCH_ANGLE }, { W_OPACITY, CR_WATCH_OPACITY }, { W_DIST, CR_NOTIF_DIST }, { W_HEIGHT, CR_NOTIF_ANGLE }, { W_HOFF, CR_NOTIF_HOFF }, { W_NSIZE, CR_NOTIF_SIZE }, { W_VOLUME, CR_NOTIF_VOLUME }, { W_AVOLUME, CR_ALERT_VOLUME } };
 	int i;
@@ -197,6 +193,10 @@ static int range_of(int id) {
 
 static bool is_slider(int id) {
 	return id == W_BRIGHT || id == W_WHEEL || range_of(id) >= 0;
+}
+
+static int st(int id) {
+	return !id ? 0 : active == id ? 2 * (hover == id || is_slider(id)) : !active && hover == id;
 }
 
 static void now_time(SYSTEMTIME *t) {
@@ -1826,6 +1826,7 @@ int panel_render_samples(const WCHAR *dir) {
 int panel_selftest(void) {
 	struct cfg saved = g_cfg;
 	int fail = 0;
+	bool ok;
 	cfg_defaults(&g_cfg);
 	if (changed_from(W_TIER_RESET)) {
 		glog("panel: thresholds reset is active at the defaults");
@@ -1866,6 +1867,17 @@ int panel_selftest(void) {
 	click(W_MAX_DEC);
 	if (g_cfg.dur_min != 15) {
 		glog("panel: maximum duration 15 leaves the minimum at %d", g_cfg.dur_min);
+		fail++;
+	}
+	active = hover = W_QUIT;
+	ok = st(W_QUIT) == 2;
+	hover = W_NONE;
+	ok = ok && !st(W_QUIT);
+	active = W_SIZE;
+	ok = ok && st(W_SIZE) == 2;
+	active = W_NONE;
+	if (!ok) {
+		glog("panel: a pressed button or slider has the wrong look");
 		fail++;
 	}
 	g_cfg = saved;

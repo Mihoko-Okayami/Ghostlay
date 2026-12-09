@@ -1089,7 +1089,7 @@ bool watch_update(double dt) {
 		w.dirty = true;
 	}
 	if (w.dirty) {
-		v = (struct view){ .st = w.st, .up = w.up, .hover = w.hover, .press = w.press, .bat = &g_bat, .card = w.card, .playing = w.m.playing, .popup = w.popup, .hist = w.hist, .dnd = w.dnd, .cover = w.has_cover ? w.cover : NULL, .pos = media_pos(&w.m, now), .dur = w.m.dur, .title = w.m.title, .artist = w.m.artist, .badge = w.badge, .title_w = w.title_w, .mq_shift = w.mq_shift, .op = w.op, .scroll = w.scroll, .fade = fade, .hn = w.hn, .missed = w.missed, .hrow = w.hrow, .rows = w.rows, .av = w.av };
+		v = (struct view){ .st = w.st, .up = w.up, .hover = w.hover, .press = w.press == w.hover ? w.press : T_NONE, .bat = &g_bat, .card = w.card, .playing = w.m.playing, .popup = w.popup, .hist = w.hist, .dnd = w.dnd, .cover = w.has_cover ? w.cover : NULL, .pos = media_pos(&w.m, now), .dur = w.m.dur, .title = w.m.title, .artist = w.m.artist, .badge = w.badge, .title_w = w.title_w, .mq_shift = w.mq_shift, .op = w.op, .scroll = w.scroll, .fade = fade, .hn = w.hn, .missed = w.missed, .hrow = w.hrow, .rows = w.rows, .av = w.av };
 		if (draw(w.tex, &v)) {
 			ovl_texture(&w.ov, w.tex);
 			w.dirty = false;
