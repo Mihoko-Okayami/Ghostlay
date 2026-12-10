@@ -256,11 +256,6 @@ static void set_r(int r, float v) {
 	}
 }
 
-static void flip(bool *b) {
-	*b = !*b;
-	changed();
-}
-
 static void set_accent(uint32_t c) {
 	if (g_cfg.accent == c) return;
 	g_cfg.accent = c;
@@ -818,56 +813,18 @@ static void pg_color(void) {
 }
 
 static void udp_line(float y) {
+	static const struct { enum gx_icon ic; uint32_t icc, tc; enum str_id s; } d[] = { [UDP_OFF] = { IC_INFO, C_DIM, C_DIM, S_NP_UDP_OFF }, [UDP_STARTING] = { IC_INFO, C_DIM, C_DIM, S_NP_STARTING }, [UDP_LISTENING] = { IC_CHECK_CIRCLE, OK_I, OK_T, S_NP_LISTENING }, [UDP_IN_USE] = { IC_WARNING, C_WARN, C_WARN, S_NP_UDP_ERROR }, [UDP_ERROR] = { IC_ALERT, C_CRIT, C_CRIT_T, S_NP_UDP_ERROR } };
 	WCHAR a[128], ex[32];
-	switch (g_cfg.notif_on ? udp.state : UDP_OFF) {
-	case UDP_LISTENING:
-		swprintf(ex, 32, L"127.0.0.1:%d", udp.port);
-		status(CR, y, 440, IC_CHECK_CIRCLE, OK_I, tr(S_NP_LISTENING), OK_T, ex);
-		break;
-	case UDP_IN_USE:
-		swprintf(a, ARRAYSIZE(a), tr(S_NP_PORT_IN_USE), udp.owner);
-		status(CR, y, 440, IC_WARNING, C_WARN, udp.owner[0] ? a : tr(S_NP_UDP_ERROR), C_WARN, NULL);
-		break;
-	case UDP_ERROR:
-		status(CR, y, 440, IC_ALERT, C_CRIT, tr(S_NP_UDP_ERROR), C_CRIT_T, NULL);
-		break;
-	case UDP_STARTING:
-		status(CR, y, 440, IC_INFO, C_DIM, tr(S_NP_STARTING), C_DIM, NULL);
-		break;
-	default:
-		status(CR, y, 440, IC_INFO, C_DIM, tr(S_NP_UDP_OFF), C_DIM, NULL);
-		break;
-	}
+	int k = g_cfg.notif_on ? udp.state : UDP_OFF;
+	swprintf(a, ARRAYSIZE(a), tr(S_NP_PORT_IN_USE), udp.owner);
+	swprintf(ex, 32, L"127.0.0.1:%d", udp.port);
+	status(CR, y, 440, d[k].ic, d[k].icc, k == UDP_IN_USE && udp.owner[0] ? a : tr(d[k].s), d[k].tc, k == UDP_LISTENING ? ex : NULL);
 }
 
 static void discord_line(float y, float h) {
-	const WCHAR *s = tr(S_NP_DISCORD_SUB);
-	enum gx_icon ic = IC_COUNT;
-	uint32_t icc = C_DIM, tc = C_DIM;
-	switch (g_cfg.notif_on ? wn : WN_OFF) {
-	case WN_STARTING:
-		ic = IC_INFO;
-		s = tr(S_NP_STARTING);
-		break;
-	case WN_ACTIVE:
-		ic = IC_CHECK_CIRCLE;
-		icc = OK_I;
-		tc = OK_T;
-		s = tr(S_NP_DISCORD_ACTIVE);
-		break;
-	case WN_BLOCKED:
-		ic = IC_WARNING;
-		icc = tc = C_WARN;
-		s = tr(S_NP_DISCORD_BLOCKED);
-		break;
-	case WN_UNAVAILABLE:
-		ic = IC_ALERT;
-		icc = C_CRIT;
-		tc = C_CRIT_T;
-		s = tr(S_NP_DISCORD_UNAVAILABLE);
-		break;
-	}
-	label_ic(y, h, S_NP_DISCORD_SHOW, s, SW_X, ic, icc, tc);
+	static const struct { enum gx_icon ic; uint32_t icc, tc; enum str_id s; } d[] = { [WN_OFF] = { IC_COUNT, C_DIM, C_DIM, S_NP_DISCORD_SUB }, [WN_STARTING] = { IC_INFO, C_DIM, C_DIM, S_NP_STARTING }, [WN_ACTIVE] = { IC_CHECK_CIRCLE, OK_I, OK_T, S_NP_DISCORD_ACTIVE }, [WN_BLOCKED] = { IC_WARNING, C_WARN, C_WARN, S_NP_DISCORD_BLOCKED }, [WN_UNAVAILABLE] = { IC_ALERT, C_CRIT, C_CRIT_T, S_NP_DISCORD_UNAVAILABLE } };
+	int k = g_cfg.notif_on ? wn : WN_OFF;
+	label_ic(y, h, S_NP_DISCORD_SHOW, tr(d[k].s), SW_X, d[k].ic, d[k].icc, d[k].tc);
 }
 
 static float shared_note(float y) {
@@ -1130,6 +1087,7 @@ static void keypad(void) {
 }
 
 static void draw(void) {
+	static void (*const pg[])(void) = { [PG_GENERAL] = pg_general, [PG_WATCH] = pg_watch, [PG_CARDS] = pg_cards, [PG_NOTIF] = pg_notif, [PG_ALERTS] = pg_alerts, [PG_COLOR] = pg_color };
 	dirty = false;
 	seen_gen = g_cfg_gen;
 	if (page == PG_COLOR && !wheel_done) {
@@ -1146,26 +1104,7 @@ static void draw(void) {
 		return;
 	}
 	chrome();
-	switch (page) {
-	case PG_GENERAL:
-		pg_general();
-		break;
-	case PG_WATCH:
-		pg_watch();
-		break;
-	case PG_CARDS:
-		pg_cards();
-		break;
-	case PG_NOTIF:
-		pg_notif();
-		break;
-	case PG_ALERTS:
-		pg_alerts();
-		break;
-	default:
-		pg_color();
-		break;
-	}
+	pg[page]();
 	content(false);
 	gx_stroke_rrect(0, 0, PW, PH, 24, 2, wa(0.07f));
 	if (dd) {
@@ -1332,6 +1271,7 @@ static void kp_ok(void) {
 }
 
 static void click(int id) {
+	static const struct { int id; bool *p; } fl[] = { { W_AUTOLAUNCH, &g_cfg.autolaunch }, { W_MEDIA, &g_cfg.media }, { W_NSOUND, &g_cfg.notif_sound }, { W_UDP, &g_cfg.udp_on }, { W_DISCORD, &g_cfg.discord }, { W_NOTIFS, &g_cfg.notif_on }, { W_ALERTS, &g_cfg.bat_alerts }, { W_ASOUND, &g_cfg.bat_sound }, { W_ADND, &g_cfg.bat_dnd }, { W_CHARGE, &g_cfg.bat_charge } };
 	struct cfg d;
 	int i;
 	cfg_defaults(&d);
@@ -1371,6 +1311,13 @@ static void click(int id) {
 		changed();
 		return;
 	}
+	for (i = 0; i < (int)ARRAYSIZE(fl); i++) {
+		if (fl[i].id == id) {
+			*fl[i].p = !*fl[i].p;
+			changed();
+			return;
+		}
+	}
 	switch (id) {
 	case W_CLOSE:
 		panel_show(false);
@@ -1393,9 +1340,6 @@ static void click(int id) {
 	case W_LANG:
 		dd = !dd;
 		break;
-	case W_AUTOLAUNCH:
-		flip(&g_cfg.autolaunch);
-		break;
 	case W_QUIT:
 		app_quit();
 		break;
@@ -1411,9 +1355,6 @@ static void click(int id) {
 		page = PG_COLOR;
 		scroll = 0;
 		sync_hsv();
-		break;
-	case W_MEDIA:
-		flip(&g_cfg.media);
 		break;
 	case W_HTML:
 		kp_open(KP_HTML, g_cfg.accent);
@@ -1475,38 +1416,14 @@ static void click(int id) {
 		set_r(CR_DUR_MAX, g_cfg.dur_max + (id == W_MAX_INC ? 1 : -1));
 		set_i(&g_cfg.dur_min, g_cfg.dur_min > g_cfg.dur_max ? g_cfg.dur_max : g_cfg.dur_min);
 		break;
-	case W_NSOUND:
-		flip(&g_cfg.notif_sound);
-		break;
-	case W_UDP:
-		flip(&g_cfg.udp_on);
-		break;
 	case W_PORT:
 		kp_open(KP_PORT, (uint32_t)g_cfg.udp_port);
-		break;
-	case W_DISCORD:
-		flip(&g_cfg.discord);
-		break;
-	case W_NOTIFS:
-		flip(&g_cfg.notif_on);
 		break;
 	case W_PORT_DEFAULT:
 		set_i(&g_cfg.udp_port, d.udp_port);
 		break;
 	case W_TEST_ALERT:
 		battery_test_alert();
-		break;
-	case W_ALERTS:
-		flip(&g_cfg.bat_alerts);
-		break;
-	case W_ASOUND:
-		flip(&g_cfg.bat_sound);
-		break;
-	case W_ADND:
-		flip(&g_cfg.bat_dnd);
-		break;
-	case W_CHARGE:
-		flip(&g_cfg.bat_charge);
 		break;
 	case W_TIER_ADD:
 		kp_open(KP_TIER + g_cfg.bat_ntiers, 0);
