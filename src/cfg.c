@@ -125,7 +125,7 @@ bool cfg_set(int r, float v) {
 }
 
 void cfg_clamp(struct cfg *c) {
-	int n = 0, t[MAX_TIERS], i, v, j, k;
+	int n = 0, t[MAX_TIERS], i, v, j;
 	struct cfg d;
 	for (i = 0; i < CR_COUNT; i++) {
 		rset(c, i, rget(c, i));
@@ -134,17 +134,9 @@ void cfg_clamp(struct cfg *c) {
 	c->udp_port = clampi(c->udp_port, 1024, 65535);
 	for (i = 0; i < c->bat_ntiers; i++) {
 		v = clampi(c->bat_tiers[i], TIER_MIN, TIER_MAX);
-		j = n;
-		for (k = 0; k < n; k++) {
-			if (t[k] == v) {
-				j = -1;
-				break;
-			}
-		}
-		if (j < 0) continue;
-		for (; j > 0 && t[j - 1] < v; j--) {
-			t[j] = t[j - 1];
-		}
+		for (j = n; j > 0 && t[j - 1] < v; j--) continue;
+		if (j > 0 && t[j - 1] == v) continue;
+		memmove(t + j + 1, t + j, (n - j) * sizeof(*t));
 		t[j] = v;
 		n++;
 	}
@@ -325,7 +317,6 @@ void cfg_load(void) {
 			glog("config cannot be written");
 		}
 	}
-	g_cfg_gen++;
 }
 
 void cfg_changed(void) {
