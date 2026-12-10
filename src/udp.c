@@ -159,15 +159,14 @@ static int b64_decode(const char *in, int len, uint8_t *out, int cap) {
 	return n;
 }
 
-static int b64_icon(const char *icon, const char *e, uint8_t *img) {
-	char buf[65536];
+static int b64_icon(char *icon, const char *e, uint8_t *img) {
 	const char *s;
 	int n;
-	if (!notif_has_room() || !json_str(icon, e, NULL, buf, sizeof(buf))) return NI_DEFAULT;
-	s = strncmp(buf, "data:", 5) ? buf : strchr(buf, ',');
-	s = s ? s + (s != buf) : buf;
-	n = b64_decode(s, (int)strlen(s), (uint8_t *)buf, sizeof(buf));
-	return n > 0 && img_decode_mem(buf, (size_t)n, img) ? NI_IMAGE : NI_DEFAULT;
+	if (!notif_has_room() || !json_str(icon, e, NULL, icon, (int)(e - icon))) return NI_DEFAULT;
+	s = strncmp(icon, "data:", 5) ? icon : strchr(icon, ',');
+	s = s ? s + (s != icon) : icon;
+	n = b64_decode(s, (int)strlen(s), (uint8_t *)icon, (int)(e - icon));
+	return n > 0 && img_decode_mem(icon, (size_t)n, img) ? NI_IMAGE : NI_DEFAULT;
 }
 
 static int path_icon(const char *icon, const char *e, uint8_t *img) {
@@ -178,8 +177,9 @@ static int path_icon(const char *icon, const char *e, uint8_t *img) {
 	return notif_has_room() && img_local(w) && img_decode_file(w, img) ? NI_IMAGE : NI_DEFAULT;
 }
 
-static bool udp_parse(const char *json, int len, struct notif *out) {
-	const char *p = json, *e = json + len, *icon = NULL;
+static bool udp_parse(char *json, int len, struct notif *out) {
+	const char *p = json, *e = json + len;
+	char *icon = NULL;
 	double type = 1, v = 0;
 	bool b64 = false;
 	char k[24];
@@ -208,7 +208,7 @@ static bool udp_parse(const char *json, int len, struct notif *out) {
 			p = json_str(p, e, a, NULL, ARRAYSIZE(a));
 			out->sfx = !a[0] ? SFX_NONE : !_wcsicmp(a, L"warning") || !_wcsicmp(a, L"error") ? SFX_ALERT : SFX_NOTIFY;
 		} else if (*p == '"' && !strcmp(k, "icon")) {
-			icon = p;
+			icon = json + (p - json);
 			p = json_str(p, e, NULL, NULL, 0);
 		} else if ((*p == 't' || *p == 'f') && !strcmp(k, "useBase64Icon")) {
 			b64 = *p == 't';
@@ -448,7 +448,10 @@ static int ck(bool ok, const char *what) {
 }
 
 static bool parse(const char *j, struct notif *n) {
-	return udp_parse(j, (int)strlen(j), n);
+	char *b = _strdup(j);
+	bool ok = b && udp_parse(b, (int)strlen(b), n);
+	free(b);
+	return ok;
 }
 
 static bool wait_state(int state, struct udp_status *s) {
