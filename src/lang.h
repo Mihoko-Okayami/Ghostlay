@@ -27,7 +27,6 @@ extern const WCHAR *const lang_codes[LANG_COUNT];
 const WCHAR *tr(enum str_id id);
 const WCHAR *tr_n(enum str_id one, int n);
 const WCHAR *lang_native_name(int lang);
-const WCHAR *lang_locale(void);
 const WCHAR *lang_locale_of(int l);
 int lang_pick(const WCHAR *list);
 void fmt_time(WCHAR *b, int n, const SYSTEMTIME *t, bool h24);

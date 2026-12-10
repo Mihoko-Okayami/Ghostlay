@@ -846,7 +846,7 @@ static struct font *font_get(int id) {
 	}
 	f = &fonts[id];
 	if (f->fmt) return f;
-	if (FAILED(IDWriteFactory_CreateTextFormat(dw, families[f->fam], NULL, (DWRITE_FONT_WEIGHT)f->weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, f->size, lang_locale(), &f->fmt))) return NULL;
+	if (FAILED(IDWriteFactory_CreateTextFormat(dw, families[f->fam], NULL, (DWRITE_FONT_WEIGHT)f->weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, f->size, lang_locale_of(g_cfg.lang), &f->fmt))) return NULL;
 	IDWriteFactory_CreateEllipsisTrimmingSign(dw, f->fmt, &f->ell);
 	f->asc = f->size * 1.079f;
 	f->desc = f->size * 0.251f;

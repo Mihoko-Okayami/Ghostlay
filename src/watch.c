@@ -1114,7 +1114,6 @@ static void sample_hist(struct notif_hist *h, struct gx_bmp **av) {
 		h[i] = (struct notif_hist){ .id = (uint32_t)(i + 1), .kind = s->kind, .icon = s->icon, .count = 1, .bat_dev = s->dev, .bat_pct = s->pct, .at = { 2026, 10, 5, 23, (WORD)(m / 60), (WORD)(m % 60), 0, 0 } };
 		put(h[i].title, ARRAYSIZE(h[i].title), s->title);
 		put(h[i].body, ARRAYSIZE(h[i].body), s->body);
-		put(h[i].source, ARRAYSIZE(h[i].source), s->source);
 		if (s->icon == NI_IMAGE) {
 			notif_shrink(h[i].img, img);
 			gx_bmp_set(av[i], h[i].img, HIST_PX * 4);

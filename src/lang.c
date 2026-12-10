@@ -2976,10 +2976,6 @@ const WCHAR *lang_locale_of(int l) {
 	return info[l].locale;
 }
 
-const WCHAR *lang_locale(void) {
-	return lang_locale_of(g_cfg.lang);
-}
-
 static bool tag_has(const WCHAR *t, const WCHAR *sub) {
 	size_t n = wcslen(sub);
 	for (t = wcschr(t, L'-'); t; t = wcschr(t + 1, L'-')) {

@@ -7,11 +7,11 @@
 #include "samples.h"
 
 const struct sample_note sample_history[SAMPLE_HISTORY] = {
-	{ L"VRCX", L"Mihoko Okayami Booped You!", L"", NK_NORMAL, NI_IMAGE, -1, -1, 21, 46 },
-	{ L"", L"", L"", NK_CRITICAL, NI_BATTERY, BD_RIGHT, 12, 21, 41 },
-	{ L"VRCX", L"Mihoko Okayami has requested an invite", L"", NK_NORMAL, NI_IMAGE, -1, -1, 21, 38 },
-	{ L"", L"", L"", NK_NORMAL, NI_BATTERY, BD_LEFT, 24, 21, 31 },
-	{ L"VRCX", L"Mihoko Okayami has left", L"", NK_NORMAL, NI_IMAGE, -1, -1, 21, 24 },
+	{ L"VRCX", L"Mihoko Okayami Booped You!", NK_NORMAL, NI_IMAGE, -1, -1, 21, 46 },
+	{ L"", L"", NK_CRITICAL, NI_BATTERY, BD_RIGHT, 12, 21, 41 },
+	{ L"VRCX", L"Mihoko Okayami has requested an invite", NK_NORMAL, NI_IMAGE, -1, -1, 21, 38 },
+	{ L"", L"", NK_NORMAL, NI_BATTERY, BD_LEFT, 24, 21, 31 },
+	{ L"VRCX", L"Mihoko Okayami has left", NK_NORMAL, NI_IMAGE, -1, -1, 21, 24 },
 };
 
 const struct sample_card sample_cards[SAMPLE_CARDS] = {

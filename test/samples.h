@@ -7,7 +7,7 @@
 enum { SAMPLE_HISTORY = 5, SAMPLE_CARDS = 9, SAMPLE_TOASTS = 4, SAMPLE_TRACKERS = 6, SAMPLE_MANY = 11 };
 
 struct sample_note {
-	const WCHAR *title, *body, *source;
+	const WCHAR *title, *body;
 	int kind, icon, dev, pct, hour, minute;
 };
 
