@@ -524,14 +524,7 @@ static void fade_band(float y, bool top) {
 	gx_grad_rrect(384, y, 848, 32, 0, 0, y, 0, y + 32, g, 2);
 }
 
-static void content(bool on) {
-	if (on) {
-		gx_clip_push(336, CLIP_Y, PW - 336, PH - CLIP_Y);
-		inner = true;
-		bottom = 0;
-		gx_transform(1, 0, -scroll);
-		return;
-	}
+static void content(void) {
 	gx_transform(1, 0, 0);
 	gx_clip_pop();
 	inner = false;
@@ -551,10 +544,6 @@ static void content(bool on) {
 	gx_fill_rrect(1244, TOP + (PH - TOP - GAP) * scroll / (smax + PH), 8, (PH - TOP - GAP) * PH / (smax + PH), 4, wa(0.32f));
 }
 
-static void hdr_close(void) {
-	btn(W_CLOSE, &b_head, HDR_CLOSE, 24, 64, IC_CLOSE, 2.4f, NULL);
-}
-
 static void hdr_title(enum str_id t, float r) {
 	float l = 384;
 	if (page == PG_COLOR) {
@@ -562,6 +551,11 @@ static void hdr_title(enum str_id t, float r) {
 		l += 216;
 	}
 	text(F_D32, tr(t), l, 24, r - l, 64, col_rgb(C_TEXT), GT_ELLIPSIS);
+	btn(W_CLOSE, &b_head, HDR_CLOSE, 24, 64, IC_CLOSE, 2.4f, NULL);
+	gx_clip_push(336, CLIP_Y, PW - 336, PH - CLIP_Y);
+	inner = true;
+	bottom = 0;
+	gx_transform(1, 0, -scroll);
 }
 
 static void chrome(void) {
@@ -654,8 +648,6 @@ static void pg_general(void) {
 	WCHAR version[48];
 	swprintf(version, ARRAYSIZE(version), L"Ghostlay %hs%hs", VERSION_PREFIX, VERSION);
 	hdr_title(S_P_GENERAL, HDR_CLOSE - 16);
-	hdr_close();
-	content(true);
 	y = sec(384, TOP, 848, 2 * RH, S_G_PREFERENCES, 0);
 	lang_btn(CR - 400, ctl(y, RH));
 	label(y, RH, S_G_LANGUAGE, tr(S_G_LANGUAGE_SUB), CR - 400);
@@ -682,8 +674,6 @@ static void pg_watch(void) {
 	SYSTEMTIME t;
 	float y;
 	hdr_title(S_P_WATCH, HDR_CLOSE - 16);
-	hdr_close();
-	content(true);
 	y = rsec(TOP, 3 * RH, S_WP_PLACEMENT, W_WATCH_RESET, changed_from(W_WATCH_RESET));
 	seg(W_WRIST, ctl(y, RH), tr(S_WP_LEFT), tr(S_WP_RIGHT), g_cfg.wrist);
 	label(y, RH, S_WP_WRIST, tr(S_WP_WRIST_SUB), SEG_X);
@@ -745,8 +735,6 @@ static void pg_color(void) {
 	a = hdr_btn(on ? W_COLOR_RESET : W_NONE, &b_head, IC_RESET, 2.4f, tr(S_C_RESET));
 	gx_opacity(1);
 	hdr_title(S_WP_ACCENT, a - 16);
-	hdr_close();
-	content(true);
 	y = sec(384, TOP, 392, 452, S_C_WHEEL, 0);
 	a = ch * DEG;
 	tx = 580 + sinf(a) * cs * (WHEEL / 2);
@@ -838,8 +826,6 @@ static void pg_cards(void) {
 	WCHAR b[32];
 	float y;
 	hdr_title(S_P_CARDS, hdr_btn(W_PREVIEW, previewing ? &b_hacc : &b_head, IC_EYE, 2.2f, tr(S_CP_PREVIEW)) - 16);
-	hdr_close();
-	content(true);
 	y = rsec(shared_note(TOP), 4 * R1, S_CP_POSITION, W_POS_RESET, changed_from(W_POS_RESET));
 	fmt_num(b, 32, g_cfg.notif_dist, 2, tr(S_CP_M));
 	srow(W_DIST, y, R1, S_CP_DISTANCE, NULL, b, false);
@@ -866,8 +852,6 @@ static void pg_notif(void) {
 	hx = hdr_btn(W_TEST_NOTIF, &b_hacc, IC_BELL, 2.4f, tr(S_NP_SEND_TEST));
 	dim(false);
 	hdr_title(S_P_NOTIFICATIONS, hx - 16);
-	hdr_close();
-	content(true);
 	y = sec(384, TOP, 848, RH, -1, 0);
 	swrow(W_NOTIFS, y, RH, S_NP_SHOW, tr(S_NP_SHOW_SUB), g_cfg.notif_on);
 	dim(off);
@@ -963,8 +947,6 @@ static void pg_alerts(void) {
 	x = hdr_btn(W_TEST_ALERT, &b_hacc, IC_BATTERY, 2.2f, tr(S_AP_TEST));
 	dim(false);
 	hdr_title(S_P_ALERTS, x - 16);
-	hdr_close();
-	content(true);
 	y = sec(384, TOP, 848, 2 * RH, S_AP_TYPES, 0);
 	swrow(W_ALERTS, y, RH, S_N_LOW_BATTERY, tr(S_AP_ALERTS_SUB), g_cfg.bat_alerts);
 	swrow(W_CHARGE, y + RH, RH, S_AP_CHARGE, tr(S_AP_CHARGE_SUB), g_cfg.bat_charge);
@@ -1105,7 +1087,7 @@ static void draw(void) {
 	}
 	chrome();
 	pg[page]();
-	content(false);
+	content();
 	gx_stroke_rrect(0, 0, PW, PH, 24, 2, wa(0.07f));
 	if (dd) {
 		lang_modal();
