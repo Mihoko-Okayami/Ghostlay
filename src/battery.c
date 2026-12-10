@@ -83,23 +83,8 @@ int bat_role_str(int role) {
 }
 
 int bat_role_side(int role) {
-	switch (role) {
-	case BR_LEFT_SHOULDER:
-	case BR_LEFT_ELBOW:
-	case BR_LEFT_WRIST:
-	case BR_LEFT_KNEE:
-	case BR_LEFT_ANKLE:
-	case BR_LEFT_FOOT:
-		return 1;
-	case BR_RIGHT_SHOULDER:
-	case BR_RIGHT_ELBOW:
-	case BR_RIGHT_WRIST:
-	case BR_RIGHT_KNEE:
-	case BR_RIGHT_ANKLE:
-	case BR_RIGHT_FOOT:
-		return 2;
-	}
-	return 0;
+	static const int s[BR_COUNT] = { [BR_LEFT_SHOULDER] = 1, [BR_RIGHT_SHOULDER] = 2, [BR_LEFT_ELBOW] = 1, [BR_RIGHT_ELBOW] = 2, [BR_LEFT_WRIST] = 1, [BR_RIGHT_WRIST] = 2, [BR_LEFT_KNEE] = 1, [BR_RIGHT_KNEE] = 2, [BR_LEFT_ANKLE] = 1, [BR_RIGHT_ANKLE] = 2, [BR_LEFT_FOOT] = 1, [BR_RIGHT_FOOT] = 2 };
+	return s[role];
 }
 
 static void build(struct notif *n, int dev, int role, int pct, bool critical) {
