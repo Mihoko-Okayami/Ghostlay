@@ -183,7 +183,7 @@ static bool udp_parse(char *json, int len, struct notif *out) {
 	double type = 1, v = 0;
 	bool b64 = false;
 	char k[24];
-	WCHAR *dst, a[16];
+	WCHAR *dst, a[16] = { 0 };
 	float *num;
 	notif_blank(out, NO_UDP);
 	out->timeout = 0.5f;
@@ -204,7 +204,6 @@ static bool udp_parse(char *json, int len, struct notif *out) {
 		if (*p == '"' && dst) {
 			p = json_str(p, e, dst, NULL, dst == out->title ? ARRAYSIZE(out->title) : dst == out->body ? ARRAYSIZE(out->body) : ARRAYSIZE(out->source));
 		} else if (*p == '"' && !strcmp(k, "audioPath")) {
-			memset(a, 0, sizeof(a));
 			p = json_str(p, e, a, NULL, ARRAYSIZE(a));
 			out->sfx = !a[0] ? SFX_NONE : !_wcsicmp(a, L"warning") || !_wcsicmp(a, L"error") ? SFX_ALERT : SFX_NOTIFY;
 		} else if (*p == '"' && !strcmp(k, "icon")) {

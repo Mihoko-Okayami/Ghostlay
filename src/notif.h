@@ -50,6 +50,7 @@ bool notif_swapped(const WCHAR *title, const WCHAR *source, const WCHAR *body);
 const WCHAR *notif_bat_title(int icon);
 uint32_t notif_bat_rgb(int icon, int kind);
 void notif_medallion(int icon, int kind, const WCHAR *title, struct gx_bmp *b, float cx, float cy, float r);
+const WCHAR *notif_suffix(int count, bool dot, WCHAR *b, int cap);
 bool notif_dnd(void);
 void notif_dnd_set(bool on);
 int notif_hist_read(int n, struct notif_hist *out);

@@ -514,7 +514,7 @@ static void meta(int f, const WCHAR *m, float x1, float avail, float y) {
 }
 
 static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool line, bool hover) {
-	WCHAR t[24], m[160], c[32];
+	WCHAR t[24], m[160];
 	bool bat = notif_bat(h->icon), crit = crit_row(h), swap = notif_swapped(h->title, h->source, h->body);
 	const WCHAR *title = bat ? notif_bat_title(h->icon) : swap ? h->source : h->title, *body = swap ? h->title : h->body;
 	int ft = gx_font(GF_DISPLAY, 22, 600), fb = gx_font(GF_TEXT, 20, 500);
@@ -539,10 +539,7 @@ static void hist_row(const struct notif_hist *h, struct gx_bmp *b, float y, bool
 	}
 	fmt_time_ampm(t, ARRAYSIZE(t), &h->at, g_cfg.clock24);
 	put(m, ARRAYSIZE(m), swap ? L"" : h->source);
-	if (h->count > 1) {
-		swprintf(c, ARRAYSIZE(c), tr_n(S_N_MESSAGES_ONE, h->count), h->count);
-		swprintf(m + wcslen(m), ARRAYSIZE(m) - wcslen(m), m[0] ? L" · %ls" : L"%ls", c);
-	}
+	notif_suffix(h->count, m[0], m + wcslen(m), (int)(ARRAYSIZE(m) - wcslen(m)));
 	swprintf(m + wcslen(m), ARRAYSIZE(m) - wcslen(m), m[0] ? L" · %ls" : L"%ls", t);
 	tw = fminf(gx_measure(ft, title, 0, 0, NULL), 300);
 	gx_text(ft, title, 96, ty, 300, 28, col_rgb(C_TEXT), GT_ELLIPSIS | GT_LINES(1));

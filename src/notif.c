@@ -411,15 +411,12 @@ void notif_dnd_set(bool v) {
 	dnd = v;
 	sess = ids + 1;
 	for (i = 0; v && i < qn; i++) {
-		if (!loud(slot(i))) {
-			miss(slot(i), &st);
-			free_img(slot(i));
+		if (loud(slot(i))) {
+			*slot(k++) = *slot(i);
 			continue;
 		}
-		if (k != i) {
-			*slot(k) = *slot(i);
-		}
-		k++;
+		miss(slot(i), &st);
+		free_img(slot(i));
 	}
 	qn = v ? k : qn;
 	hver++;
@@ -436,17 +433,13 @@ void notif_config(bool v) {
 	AcquireSRWLockExclusive(&lk);
 	on = v;
 	for (i = 0; !v && i < qn; i++) {
-		if (!always(slot(i))) {
+		if (always(slot(i))) {
+			*slot(k++) = *slot(i);
+		} else {
 			free_img(slot(i));
-			continue;
 		}
-		if (k != i) {
-			*slot(k) = *slot(i);
-		}
-		k++;
 	}
 	qn = v ? qn : k;
-	hver++;
 	ReleaseSRWLockExclusive(&lk);
 	glog("notifications %s", v ? "on" : "off");
 }
@@ -510,11 +503,11 @@ uint32_t notif_bat_rgb(int icon, int kind) {
 	return icon == NI_CHARGE_ON ? C_CHARGE : icon == NI_CHARGE_OFF ? C_SOFT : kind == NK_CRITICAL ? C_CRIT_T : C_WARN_T;
 }
 
-static const WCHAR *suffix(const struct notif *n, bool dot, WCHAR *b, int cap) {
+const WCHAR *notif_suffix(int count, bool dot, WCHAR *b, int cap) {
 	WCHAR c[32];
 	b[0] = 0;
-	if (n->count > 1) {
-		swprintf(c, ARRAYSIZE(c), tr_n(S_N_MESSAGES_ONE, n->count), n->count);
+	if (count > 1) {
+		swprintf(c, ARRAYSIZE(c), tr_n(S_N_MESSAGES_ONE, count), count);
 		swprintf(b, cap, dot ? L" \u00b7 %ls" : L"%ls", c);
 	}
 	return b;
@@ -569,7 +562,7 @@ static void layout(const struct notif *n) {
 	ft = gx_font(GF_DISPLAY, 22, 600);
 	fb = gx_font(GF_TEXT, 20, 500);
 	t = gx_measure(ft, x.title, 0, 0, NULL);
-	s = x.source[0] || n->count > 1 ? (x.source[0] ? gx_measure(fb, x.source, 0, 0, NULL) : 0) + gx_measure(fb, suffix(n, x.source[0], sfx, (int)ARRAYSIZE(sfx)), 0, 0, NULL) + 12 : 0;
+	s = x.source[0] || n->count > 1 ? (x.source[0] ? gx_measure(fb, x.source, 0, 0, NULL) : 0) + gx_measure(fb, notif_suffix(n->count, x.source[0], sfx, (int)ARRAYSIZE(sfx)), 0, 0, NULL) + 12 : 0;
 	b = gx_measure(fb, x.body, 0, 0, NULL);
 	cw = ceilf(fminf(fmaxf(fmaxf(t + s, b) + 108, 560), 800));
 	lines = 0;
@@ -650,7 +643,7 @@ static void draw_card(const struct notif *n, struct gx_bmp *b, float x, float y,
 	fb = gx_font(GF_TEXT, 20, 500);
 	ft = gx_font(GF_DISPLAY, 22, 600);
 	if (row) {
-		xw = gx_measure(fb, suffix(n, t.source[0], sfx, (int)ARRAYSIZE(sfx)), 0, 0, NULL);
+		xw = gx_measure(fb, notif_suffix(n->count, t.source[0], sfx, (int)ARRAYSIZE(sfx)), 0, 0, NULL);
 		sw = t.source[0] || xw > 0 ? fminf((t.source[0] ? gx_measure(fb, t.source, 0, 0, NULL) : 0) + xw, fmaxf(tw * 0.4f, tw - gx_measure(ft, t.title, 0, 0, NULL) - 12)) : 0;
 		if (sw > xw) {
 			gx_text(fb, t.source, tx + tw - sw - 1, ty, sw - xw + 1, 28, col_rgb(C_DIM), GT_RIGHT | GT_ELLIPSIS | GT_LINES(1));
