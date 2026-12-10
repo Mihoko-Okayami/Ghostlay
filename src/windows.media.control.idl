@@ -1,27 +1,11 @@
 #ifdef __WIDL__
 #pragma winrt ns_prefix
 #endif
-import "inspectable.idl";
-import "asyncinfo.idl";
-import "eventtoken.idl";
-import "windowscontracts.idl";
 import "windows.foundation.idl";
 import "windows.storage.streams.idl";
-import "windows.media.idl";
 namespace Windows.Media.Control
 {
 	typedef enum GlobalSystemMediaTransportControlsSessionPlaybackStatus GlobalSystemMediaTransportControlsSessionPlaybackStatus;
-	interface ICurrentSessionChangedEventArgs;
-	interface IGlobalSystemMediaTransportControlsSession;
-	interface IGlobalSystemMediaTransportControlsSessionManager;
-	interface IGlobalSystemMediaTransportControlsSessionManagerStatics;
-	interface IGlobalSystemMediaTransportControlsSessionMediaProperties;
-	interface IGlobalSystemMediaTransportControlsSessionPlaybackInfo;
-	interface IGlobalSystemMediaTransportControlsSessionTimelineProperties;
-	interface IMediaPropertiesChangedEventArgs;
-	interface IPlaybackInfoChangedEventArgs;
-	interface ISessionsChangedEventArgs;
-	interface ITimelinePropertiesChangedEventArgs;
 	runtimeclass CurrentSessionChangedEventArgs;
 	runtimeclass GlobalSystemMediaTransportControlsSession;
 	runtimeclass GlobalSystemMediaTransportControlsSessionManager;
@@ -44,7 +28,6 @@ namespace Windows.Media.Control
 		interface Windows.Foundation.TypedEventHandler<Windows.Media.Control.GlobalSystemMediaTransportControlsSession *, Windows.Media.Control.TimelinePropertiesChangedEventArgs *>;
 		interface Windows.Foundation.TypedEventHandler<Windows.Media.Control.GlobalSystemMediaTransportControlsSession *, Windows.Media.Control.PlaybackInfoChangedEventArgs *>;
 		interface Windows.Foundation.TypedEventHandler<Windows.Media.Control.GlobalSystemMediaTransportControlsSession *, Windows.Media.Control.MediaPropertiesChangedEventArgs *>;
-		interface Windows.Foundation.IReference<Windows.Media.MediaPlaybackType>;
 	}
 	[contract(Windows.Foundation.UniversalApiContract, 7.0)]
 	enum GlobalSystemMediaTransportControlsSessionPlaybackStatus
@@ -103,7 +86,7 @@ namespace Windows.Media.Control
 		HRESULT TryChangeChannelUpAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
 		HRESULT TryChangeChannelDownAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
 		HRESULT TryTogglePlayPauseAsync([out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
-		HRESULT TryChangeAutoRepeatModeAsync([in] Windows.Media.MediaPlaybackAutoRepeatMode mode, [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+		HRESULT TryChangeAutoRepeatModeAsync([in] INT32 mode, [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
 		HRESULT TryChangePlaybackRateAsync([in] DOUBLE rate, [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
 		HRESULT TryChangeShuffleActiveAsync([in] boolean active, [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
 		HRESULT TryChangePlaybackPositionAsync([in] INT64 position, [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
@@ -131,7 +114,7 @@ namespace Windows.Media.Control
 		[propget] HRESULT TrackNumber([out, retval] INT32 *value);
 		[propget] HRESULT Genres([out, retval] Windows.Foundation.Collections.IVectorView<HSTRING> **value);
 		[propget] HRESULT AlbumTrackCount([out, retval] INT32 *value);
-		[propget] HRESULT PlaybackType([out, retval] Windows.Foundation.IReference<Windows.Media.MediaPlaybackType> **value);
+		[propget] HRESULT PlaybackType([out, retval] IInspectable **value);
 		[propget] HRESULT Thumbnail([out, retval] Windows.Storage.Streams.IRandomAccessStreamReference **value);
 	}
 	[contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackInfo), uuid(94b4b6cf-e8ba-51ad-87a7-c10ade106127)]
