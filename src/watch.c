@@ -19,6 +19,7 @@
 
 #ifdef GL_TESTS
 #include "samples.h"
+#define SAMPLES 14
 #endif
 
 #define TW 640
@@ -51,10 +52,6 @@
 #define KEEP_DEG 5.0f
 #define RATE_MAX 11.0f
 #define RATE_MIN 1.5f
-
-#ifdef GL_TESTS
-#define SAMPLES 14
-#endif
 
 enum { T_NONE, T_DND, T_HIST, T_GEAR, T_PREV, T_TOGGLE, T_NEXT, T_TRACKERS, T_POPUP, T_CLEAR };
 
@@ -362,10 +359,6 @@ static void grid(const struct view *v) {
 	device(GRID_X + cw + 24, 154, cw, IC_CTRL_R, NULL, 2, &v->bat->right);
 }
 
-static bool shown_btn(int k) {
-	return k == T_GEAR || notif_hist_on();
-}
-
 static float btn_cx(int k) {
 	return BTN_X + BTN_GAP * (k - T_DND);
 }
@@ -377,8 +370,8 @@ static float chip_right(void) {
 static int btn_at(float px, float py) {
 	int k;
 	if (py < TRAY_Y || py >= TRAY_Y + TRAY_H) return T_NONE;
-	for (k = T_DND; k <= T_GEAR; k++) {
-		if (shown_btn(k) && px >= btn_cx(k) - BTN_GAP / 2 && px < btn_cx(k) + BTN_GAP / 2) return k;
+	for (k = notif_hist_on() ? T_DND : T_GEAR; k <= T_GEAR; k++) {
+		if (px >= btn_cx(k) - BTN_GAP / 2 && px < btn_cx(k) + BTN_GAP / 2) return k;
 	}
 	return T_NONE;
 }
@@ -722,10 +715,8 @@ static void sync_media(double now) {
 		w.dirty = true;
 	}
 	card = g_cfg.media && (w.m.active || w.has_cover);
-	if (card != w.card) {
-		w.card = card;
-		w.dirty = true;
-	}
+	w.dirty |= card != w.card;
+	w.card = card;
 }
 
 static bool refresh(double now) {
@@ -737,9 +728,7 @@ static bool refresh(double now) {
 	up = (int)(now - g_app.vr_t0);
 	sec = m ? (int)media_pos(&w.m, now) : -1;
 	anim = m && marquee(w.title_w, now - w.t_title, &sh, &op);
-	if (st.wMinute != w.st.wMinute || st.wHour != w.st.wHour || st.wDay != w.st.wDay || up != w.up || sec != w.sec || sh != w.mq_shift || op != w.op || g_bat.version != w.bat_ver) {
-		w.dirty = true;
-	}
+	w.dirty |= st.wMinute != w.st.wMinute || st.wHour != w.st.wHour || st.wDay != w.st.wDay || up != w.up || sec != w.sec || sh != w.mq_shift || op != w.op || g_bat.version != w.bat_ver;
 	w.st = st;
 	w.up = up;
 	w.sec = sec;
@@ -797,9 +786,7 @@ static float scroll_max(void) {
 
 static void scroll_shift(int d) {
 	float max = scroll_max(), p = clampf(w.scroll + d, 0, max);
-	if (p != w.scroll) {
-		w.dirty = true;
-	}
+	w.dirty |= p != w.scroll;
 	w.scroll = p;
 	w.from = clampf(w.from + d, 0, max);
 	w.to = clampf(w.to + d, 0, max);
@@ -912,20 +899,16 @@ static void scroll_step(double now, float dt, float sx, float sy) {
 			w.snap_t = -1;
 		}
 	}
-	if (p != w.scroll) {
-		w.scroll = p;
-		w.dirty = true;
-	}
+	w.dirty |= p != w.scroll;
+	w.scroll = p;
 }
 
 static uint32_t dwell_step(double now, float dt) {
 	int r = row_at(w.lx, w.ly);
 	struct notif_hist *h = r >= 0 ? &w.rows[r] : NULL;
 	bool want = h && h->missed && !h->seen;
-	if (r != w.hrow) {
-		w.hrow = r;
-		w.dirty = true;
-	}
+	w.dirty |= r != w.hrow;
+	w.hrow = r;
 	if (!want || h->id != w.dwell_id) {
 		w.dwell_id = want ? h->id : 0;
 		w.dwell = 0;
@@ -1069,10 +1052,8 @@ bool watch_update(double dt) {
 	sync_popup();
 	sync_notif();
 	k = w.ly >= 0 ? target(w.lx, w.ly) : T_NONE;
-	if (k != w.hover) {
-		w.hover = k;
-		w.dirty = true;
-	}
+	w.dirty |= k != w.hover;
+	w.hover = k;
 	laser_stick(&w.lt, k == T_POPUP && scroll_max() > 0);
 	laser_stick_pos(&w.lt, &sx, &sy);
 	scroll_step(now, (float)dt, sx, sy);
@@ -1082,9 +1063,7 @@ bool watch_update(double dt) {
 	}
 	anim = refresh(now);
 	fade = w.hist ? clampf((float)((now - w.open_t) / OPEN_S), 0, 1) : 1;
-	if (fade < 1) {
-		w.dirty = true;
-	}
+	w.dirty |= fade < 1;
 	if (w.dirty) {
 		v = (struct view){ .st = w.st, .up = w.up, .hover = w.hover, .press = w.press == w.hover ? w.press : T_NONE, .bat = &g_bat, .card = w.card, .playing = w.m.playing, .popup = w.popup, .hist = w.hist, .dnd = w.dnd, .cover = w.has_cover ? w.cover : NULL, .pos = media_pos(&w.m, now), .dur = w.m.dur, .title = w.m.title, .artist = w.m.artist, .badge = w.badge, .title_w = w.title_w, .mq_shift = w.mq_shift, .op = w.op, .scroll = w.scroll, .fade = fade, .hn = w.hn, .missed = w.missed, .hrow = w.hrow, .rows = w.rows, .av = w.av };
 		if (draw(w.tex, &v)) {
