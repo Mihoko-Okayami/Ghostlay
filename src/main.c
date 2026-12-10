@@ -38,20 +38,11 @@ double now_s(void) {
 	return (double)c.QuadPart / (double)qpf.QuadPart;
 }
 
-int app_uptime(double now) {
-	return g_app.vr ? (int)(now - g_app.vr_t0) : 0;
-}
-
 void app_wake(void) {
 	HANDLE h = g_app.wake;
 	if (h) {
 		SetEvent(h);
 	}
-}
-
-void app_quit(void) {
-	g_app.quit = true;
-	app_wake();
 }
 
 void to_utf8(const WCHAR *s, char *out, int cap) {

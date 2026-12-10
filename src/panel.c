@@ -1313,7 +1313,7 @@ static void click(int id) {
 		dd = !dd;
 		break;
 	case W_QUIT:
-		app_quit();
+		g_app.quit = true;
 		break;
 	case W_WRIST:
 	case W_WRIST_R:

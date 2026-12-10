@@ -737,7 +737,7 @@ static bool refresh(double now) {
 	float sh = 0, op = 1;
 	bool m = w.card && !w.popup && !w.hist, anim;
 	GetLocalTime(&st);
-	up = app_uptime(now);
+	up = (int)(now - g_app.vr_t0);
 	sec = m ? (int)media_pos(&w.m, now) : -1;
 	anim = m && marquee(w.title_w, now - w.t_title, &sh, &op);
 	if (st.wMinute != w.st.wMinute || st.wHour != w.st.wHour || st.wDay != w.st.wDay || up != w.up || sec != w.sec || sh != w.mq_shift || op != w.op || g_bat.version != w.bat_ver) {
