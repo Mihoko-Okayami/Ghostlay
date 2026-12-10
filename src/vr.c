@@ -313,9 +313,8 @@ static void vr_devices(void) {
 bool vr_connect(void) {
 	EVRInitError e;
 	bool seen;
-	HANDLE s;
+	HANDLE s = find_server(&seen);
 	ck_n = 0;
-	s = find_server(&seen);
 	e = seen ? core_init(EVRApplicationType_VRApplication_Background) : EVRInitError_VRInitError_Init_NoServerForBackgroundApp;
 	if (e == EVRInitError_VRInitError_None) {
 		core_shutdown();
@@ -431,22 +430,19 @@ const HmdMatrix34_t *vr_pose(TrackedDeviceIndex_t d) {
 
 float vr_prop_float(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, float def) {
 	ETrackedPropertyError e = ETrackedPropertyError_TrackedProp_Success;
-	float v;
-	v = g_sys->GetFloatTrackedDeviceProperty(d, p, &e);
+	float v = g_sys->GetFloatTrackedDeviceProperty(d, p, &e);
 	return e == ETrackedPropertyError_TrackedProp_Success ? v : def;
 }
 
 bool vr_prop_bool(TrackedDeviceIndex_t d, ETrackedDeviceProperty p) {
 	ETrackedPropertyError e = ETrackedPropertyError_TrackedProp_Success;
-	bool v;
-	v = g_sys->GetBoolTrackedDeviceProperty(d, p, &e);
+	bool v = g_sys->GetBoolTrackedDeviceProperty(d, p, &e);
 	return e == ETrackedPropertyError_TrackedProp_Success && v;
 }
 
 int vr_prop_str(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, char *out, int cap) {
 	ETrackedPropertyError e = ETrackedPropertyError_TrackedProp_Success;
-	uint32_t n;
-	n = g_sys->GetStringTrackedDeviceProperty(d, p, out, (uint32_t)cap, &e);
+	uint32_t n = g_sys->GetStringTrackedDeviceProperty(d, p, out, (uint32_t)cap, &e);
 	if (e != ETrackedPropertyError_TrackedProp_Success || !n || n > (uint32_t)cap) {
 		out[0] = 0;
 		return 0;
@@ -521,8 +517,7 @@ void vr_input_sync(uint64_t set, uint64_t over, uint64_t dev) {
 
 bool vr_analog(uint64_t action, uint64_t src, float *x, float *y) {
 	struct InputAnalogActionData_t d;
-	bool ok;
-	ok = action && g_inp->GetAnalogActionData(action, &d, sizeof(d), src) == EVRInputError_VRInputError_None && d.bActive;
+	bool ok = action && g_inp->GetAnalogActionData(action, &d, sizeof(d), src) == EVRInputError_VRInputError_None && d.bActive;
 	*x = ok ? d.x : 0;
 	*y = ok ? d.y : 0;
 	return ok;

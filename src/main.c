@@ -234,10 +234,9 @@ bool worker_stop(struct worker *w, DWORD ms, const char *name) {
 
 void glog(const char *fmt, ...) {
 	char b[1024];
-	int n, k;
+	int n = snprintf(b, sizeof(b), "%9.3f ", now_s() - g_app.t0), k;
 	va_list a;
 	DWORD w;
-	n = snprintf(b, sizeof(b), "%9.3f ", now_s() - g_app.t0);
 	va_start(a, fmt);
 	k = vsnprintf(b + n, sizeof(b) - n - 2, fmt, a);
 	va_end(a);
@@ -352,11 +351,10 @@ static double frame(double now, double dt) {
 }
 
 static int run(void) {
-	HANDLE timer, hs[2];
+	HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS), hs[2];
 	double last, retry = 0, now, dt, period;
 	DWORD r;
 	MSG m;
-	timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
 	if (!timer) return 1;
 	udp_init();
 	media_init();

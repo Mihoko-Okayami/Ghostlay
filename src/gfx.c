@@ -287,10 +287,9 @@ static HRESULT hw_make(char *name, int n) {
 static bool dev_stack(void) {
 	IDXGIDevice *xd = NULL;
 	D2D1_COLOR_F white = { 1, 1, 1, 1 };
-	bool ok;
 	struct gx_tex *t;
 	struct gx_bmp *b;
-	ok = SUCCEEDED(ID3D11Device_QueryInterface(dev, &iid_dxgi_device, (void **)&xd)) && SUCCEEDED(ID2D1Factory1_CreateDevice(fac, xd, &d2dev)) && SUCCEEDED(ID2D1Device_CreateDeviceContext(d2dev, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &dc)) && SUCCEEDED(ID2D1RenderTarget_CreateSolidColorBrush(RT, &white, NULL, &brush));
+	bool ok = SUCCEEDED(ID3D11Device_QueryInterface(dev, &iid_dxgi_device, (void **)&xd)) && SUCCEEDED(ID2D1Factory1_CreateDevice(fac, xd, &d2dev)) && SUCCEEDED(ID2D1Device_CreateDeviceContext(d2dev, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &dc)) && SUCCEEDED(ID2D1RenderTarget_CreateSolidColorBrush(RT, &white, NULL, &brush));
 	rel(&xd);
 	if (!ok) return false;
 	ID2D1RenderTarget_SetTextAntialiasMode(RT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
@@ -400,8 +399,7 @@ bool gfx_init(uint64_t adapter, bool warp) {
 }
 
 struct gx_tex *gx_tex_new(int w, int h) {
-	struct gx_tex *t;
-	t = calloc(1, sizeof(*t));
+	struct gx_tex *t = calloc(1, sizeof(*t));
 	if (!t) return NULL;
 	t->w = w;
 	t->h = h;
@@ -415,7 +413,7 @@ struct gx_tex *gx_tex_new(int w, int h) {
 
 void gx_tex_free(struct gx_tex *t) {
 	struct gx_tex **p;
-	IDXGIDevice3 *x3;
+	IDXGIDevice3 *x3 = NULL;
 	if (!t) return;
 	for (p = &texs; *p; p = &(*p)->next) {
 		if (*p == t) {
@@ -426,7 +424,6 @@ void gx_tex_free(struct gx_tex *t) {
 	tex_drop(t);
 	free(t);
 	if (!dc) return;
-	x3 = NULL;
 	ID2D1Device_ClearResources(d2dev, 0);
 	ID3D11DeviceContext_ClearState(ctx);
 	ID3D11DeviceContext_Flush(ctx);
@@ -1015,8 +1012,7 @@ float gx_baseline(int font) {
 }
 
 struct gx_bmp *gx_bmp_new(int w, int h) {
-	struct gx_bmp *b;
-	b = calloc(1, sizeof(*b));
+	struct gx_bmp *b = calloc(1, sizeof(*b));
 	if (!b) return NULL;
 	b->w = w;
 	b->h = h;
