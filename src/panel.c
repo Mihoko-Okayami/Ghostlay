@@ -1682,7 +1682,7 @@ bool panel_update(double dt) {
 		udp_status(&u);
 		dirty |= u.state != udp.state || u.port != udp.port || wcscmp(u.owner, udp.owner) || winnotif_status() != wn;
 	}
-	gdirty |= glang != g_cfg.lang || gacc != g_cfg.accent;
+	gdirty |= (drag || ghover) && (glang != g_cfg.lang || gacc != g_cfg.accent);
 	if (dirty) {
 		draw();
 		h = active ? hover : hit_at(mx, my);
