@@ -196,14 +196,6 @@ static const char *sp(const char *p, const char *e) {
 	return p;
 }
 
-static const char *past(const char *p, const char *e, const char *s) {
-	size_t n = strlen(s);
-	for (; (size_t)(e - p) >= n; p++) {
-		if (!memcmp(p, s, n)) return p + n;
-	}
-	return e;
-}
-
 static void tidy(WCHAR *s, bool lines) {
 	WCHAR *d = s, *p;
 	size_t k;
@@ -232,7 +224,8 @@ static void xml_toast(const char *s, int len, struct toast *t) {
 			continue;
 		}
 		if (e - p >= 2 && (p[1] == '?' || p[1] == '!')) {
-			p = past(p, e, ">");
+			p = memchr(p, '>', (size_t)(e - p));
+			p = p ? p + 1 : e;
 			continue;
 		}
 		end = e - p >= 2 && p[1] == '/';
@@ -332,11 +325,7 @@ static int src_path(const WCHAR *src, WCHAR *out, int cap) {
 
 static void cat(WCHAR *d, int cap, const WCHAR *s) {
 	int n = (int)wcslen(d);
-	while (*s && n < cap - 1) {
-		if (IS_HIGH_SURROGATE(*s) && n >= cap - 2) break;
-		d[n++] = *s++;
-	}
-	d[n] = 0;
+	put(d + n, cap - n, s);
 }
 
 static bool title_split(WCHAR *title, WCHAR *where, int cap) {
@@ -347,8 +336,7 @@ static bool title_split(WCHAR *title, WCHAR *where, int cap) {
 	}
 	if (!p || title[n - 1] != L')' || p + 3 >= title + n - 1) return false;
 	title[n - 1] = 0;
-	where[0] = 0;
-	cat(where, cap, p + 2);
+	put(where, cap, p + 2);
 	*p = 0;
 	tidy(title, false);
 	return true;
