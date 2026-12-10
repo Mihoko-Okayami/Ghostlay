@@ -83,51 +83,47 @@ struct grad {
 	ID2D1LinearGradientBrush *br;
 };
 
-struct icon_src {
-	const char *d[2];
-};
-
-static const struct icon_src icon_src[IC_COUNT] = {
-	[IC_GEAR] = { { "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0z" } },
-	[IC_STOPWATCH] = { { "M4.5 13.5a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0zM12 13.5V10M10 3h4" } },
-	[IC_PREV] = { { "M6 6.5v11", "M18 6.5 9.5 12 18 17.5Z" } },
-	[IC_PLAY] = { { NULL, "M8 5.5v13l10.5-6.5Z" } },
-	[IC_PAUSE] = { { "M9 6.5v11M15 6.5v11" } },
-	[IC_NEXT] = { { "M18 6.5v11", "M6 6.5 14.5 12 6 17.5Z" } },
-	[IC_UNLINK] = { { "M9 17H7a5 5 0 0 1 0-10h2M15 7h2a5 5 0 0 1 0 10h-2M4 4l16 16" } },
-	[IC_BATTERY] = { { "M5 7.5h11a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5v-4A2.5 2.5 0 0 1 5 7.5zM21.5 10.5v3M6.2 10.6v2.8" } },
-	[IC_BELL] = { { "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 20.5a2 2 0 0 0 4 0" } },
-	[IC_CHECK] = { { "M5 12.5l4.5 4.5L19 7.5" } },
-	[IC_WARNING] = { { "M12 4 21 19.5H3ZM12 10v4M12 16.8v.2" } },
-	[IC_GHOST] = { { "M5 20V11a7 7 0 0 1 14 0v9l-2.33-1.5L14.33 20 12 18.5 9.67 20 7.33 18.5ZM9.5 10v2M14.5 10v2" } },
-	[IC_CHEVRON_LEFT] = { { "M15 6l-6 6 6 6" } },
-	[IC_CHEVRON_RIGHT] = { { "M9 6l6 6-6 6" } },
-	[IC_PENCIL] = { { "M4 20h4L19 9l-4-4L4 16ZM13.5 6.5l4 4" } },
-	[IC_CLOSE] = { { "M6 6l12 12M18 6 6 18" } },
-	[IC_PLUS] = { { "M12 6v12M6 12h12" } },
-	[IC_MINUS] = { { "M6 12h12" } },
-	[IC_SLIDERS] = { { "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0zM7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0z" } },
-	[IC_WATCH] = { { "M9 6h6a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3zM9 6V3h6v3M9 18v3h6v-3M12 9.5V12l1.5 1.5" } },
-	[IC_POWER] = { { "M12 3v8M7 6.3a7.5 7.5 0 1 0 10 0" } },
-	[IC_GLOBE] = { { "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" } },
-	[IC_INFO] = { { "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 11v5M12 7.8v.2" } },
-	[IC_ALERT] = { { "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 7.5v5.5M12 16.3v.2" } },
-	[IC_CHECK_CIRCLE] = { { "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM8 12.3l2.8 2.8L16.2 9.5" } },
-	[IC_RESET] = { { "M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" } },
-	[IC_PALETTE] = { { "M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.4-.9-2.4 0-.9.8-1.6 1.7-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3ZM6.3 11a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0zM8.8 7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0zM13.8 7.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0z" } },
-	[IC_HEADSET] = { { "M4 9a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-2.2a1.5 1.5 0 0 1-1.3-.8l-.6-1.1a1 1 0 0 0-1.8 0l-.6 1.1a1.5 1.5 0 0 1-1.3.8H7a3 3 0 0 1-3-3ZM4 10.5H2v3h2M20 10.5h2v3h-2M8 6V4.5h8V6" } },
-	[IC_CTRL_L] = { { "M6.82 14.98A9 6.6-18 1 1 19.8 8.69M9.23 11.71L14.71 20.83A2.2 2.2 0 0 0 18.73 19.13L15.97 8.84A3.7 3.7 0 1 0 9.23 11.71ZM12.39 9.8h.01" } },
-	[IC_CTRL_R] = { { "M17.18 14.98A9 6.6 18 1 0 4.2 8.69M14.77 11.71L9.29 20.83A2.2 2.2 0 0 1 5.27 19.13L8.03 8.84A3.7 3.7 0 1 1 14.77 11.71ZM11.61 9.8h-.01" } },
-	[IC_TRACKER] = { { "M8.45 5.65A4.1 4.1 0 0 1 15.55 5.65C16.59 8.65 18.15 11.35 20.23 13.75A4.1 4.1 0 0 1 16.68 19.9C13.56 19.3 10.44 19.3 7.32 19.9A4.1 4.1 0 0 1 3.77 13.75C5.85 11.35 7.41 8.65 8.45 5.65ZM9.4 13.1a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0Z", "M11.2 17.4a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z" } },
-	[IC_MOVE] = { { "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" } },
-	[IC_BACKSPACE] = { { "M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zM12 9l6 6M18 9l-6 6" } },
-	[IC_CARDS] = { { "M7.5 6.5h9a5.5 5.5 0 0 1 0 11h-9a5.5 5.5 0 0 1 0-11ZM5.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0ZM13 10.5h5M13 13.5h3" } },
-	[IC_EYE] = { { "M2.5 12C2.5 12 6 5.5 12 5.5C18 5.5 21.5 12 21.5 12C21.5 12 18 18.5 12 18.5C6 18.5 2.5 12 2.5 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0Z" } },
-	[IC_TRASH] = { { "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" } },
-	[IC_BOLT] = { { NULL, "M13 2 4 14h7l-1 8 9-12h-7Z" } },
-	[IC_HISTORY] = { { "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2" } },
-	[IC_MOON] = { { "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" } },
-	[IC_MOON_FILL] = { { NULL, "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" } },
+static const char *const icon_src[IC_COUNT][2] = {
+	[IC_GEAR] = { "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0z" },
+	[IC_STOPWATCH] = { "M4.5 13.5a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0zM12 13.5V10M10 3h4" },
+	[IC_PREV] = { "M6 6.5v11", "M18 6.5 9.5 12 18 17.5Z" },
+	[IC_PLAY] = { NULL, "M8 5.5v13l10.5-6.5Z" },
+	[IC_PAUSE] = { "M9 6.5v11M15 6.5v11" },
+	[IC_NEXT] = { "M18 6.5v11", "M6 6.5 14.5 12 6 17.5Z" },
+	[IC_UNLINK] = { "M9 17H7a5 5 0 0 1 0-10h2M15 7h2a5 5 0 0 1 0 10h-2M4 4l16 16" },
+	[IC_BATTERY] = { "M5 7.5h11a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5v-4A2.5 2.5 0 0 1 5 7.5zM21.5 10.5v3M6.2 10.6v2.8" },
+	[IC_BELL] = { "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 20.5a2 2 0 0 0 4 0" },
+	[IC_CHECK] = { "M5 12.5l4.5 4.5L19 7.5" },
+	[IC_WARNING] = { "M12 4 21 19.5H3ZM12 10v4M12 16.8v.2" },
+	[IC_GHOST] = { "M5 20V11a7 7 0 0 1 14 0v9l-2.33-1.5L14.33 20 12 18.5 9.67 20 7.33 18.5ZM9.5 10v2M14.5 10v2" },
+	[IC_CHEVRON_LEFT] = { "M15 6l-6 6 6 6" },
+	[IC_CHEVRON_RIGHT] = { "M9 6l6 6-6 6" },
+	[IC_PENCIL] = { "M4 20h4L19 9l-4-4L4 16ZM13.5 6.5l4 4" },
+	[IC_CLOSE] = { "M6 6l12 12M18 6 6 18" },
+	[IC_PLUS] = { "M12 6v12M6 12h12" },
+	[IC_MINUS] = { "M6 12h12" },
+	[IC_SLIDERS] = { "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0zM7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0z" },
+	[IC_WATCH] = { "M9 6h6a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3zM9 6V3h6v3M9 18v3h6v-3M12 9.5V12l1.5 1.5" },
+	[IC_POWER] = { "M12 3v8M7 6.3a7.5 7.5 0 1 0 10 0" },
+	[IC_GLOBE] = { "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" },
+	[IC_INFO] = { "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 11v5M12 7.8v.2" },
+	[IC_ALERT] = { "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 7.5v5.5M12 16.3v.2" },
+	[IC_CHECK_CIRCLE] = { "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM8 12.3l2.8 2.8L16.2 9.5" },
+	[IC_RESET] = { "M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4" },
+	[IC_PALETTE] = { "M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.4-.9-2.4 0-.9.8-1.6 1.7-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3ZM6.3 11a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0zM8.8 7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0zM13.8 7.5a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0z" },
+	[IC_HEADSET] = { "M4 9a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-2.2a1.5 1.5 0 0 1-1.3-.8l-.6-1.1a1 1 0 0 0-1.8 0l-.6 1.1a1.5 1.5 0 0 1-1.3.8H7a3 3 0 0 1-3-3ZM4 10.5H2v3h2M20 10.5h2v3h-2M8 6V4.5h8V6" },
+	[IC_CTRL_L] = { "M6.82 14.98A9 6.6-18 1 1 19.8 8.69M9.23 11.71L14.71 20.83A2.2 2.2 0 0 0 18.73 19.13L15.97 8.84A3.7 3.7 0 1 0 9.23 11.71ZM12.39 9.8h.01" },
+	[IC_CTRL_R] = { "M17.18 14.98A9 6.6 18 1 0 4.2 8.69M14.77 11.71L9.29 20.83A2.2 2.2 0 0 1 5.27 19.13L8.03 8.84A3.7 3.7 0 1 1 14.77 11.71ZM11.61 9.8h-.01" },
+	[IC_TRACKER] = { "M8.45 5.65A4.1 4.1 0 0 1 15.55 5.65C16.59 8.65 18.15 11.35 20.23 13.75A4.1 4.1 0 0 1 16.68 19.9C13.56 19.3 10.44 19.3 7.32 19.9A4.1 4.1 0 0 1 3.77 13.75C5.85 11.35 7.41 8.65 8.45 5.65ZM9.4 13.1a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0Z", "M11.2 17.4a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0Z" },
+	[IC_MOVE] = { "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" },
+	[IC_BACKSPACE] = { "M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zM12 9l6 6M18 9l-6 6" },
+	[IC_CARDS] = { "M7.5 6.5h9a5.5 5.5 0 0 1 0 11h-9a5.5 5.5 0 0 1 0-11ZM5.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0ZM13 10.5h5M13 13.5h3" },
+	[IC_EYE] = { "M2.5 12C2.5 12 6 5.5 12 5.5C18 5.5 21.5 12 21.5 12C21.5 12 18 18.5 12 18.5C6 18.5 2.5 12 2.5 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0Z" },
+	[IC_TRASH] = { "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" },
+	[IC_BOLT] = { NULL, "M13 2 4 14h7l-1 8 9-12h-7Z" },
+	[IC_HISTORY] = { "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2" },
+	[IC_MOON] = { "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" },
+	[IC_MOON_FILL] = { NULL, "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" },
 };
 
 uint32_t g_gfx_gen;
@@ -157,7 +153,6 @@ static struct grad grads[NGRAD];
 static int grad_next;
 static ID2D1PathGeometry *icons[IC_COUNT][2];
 static bool drawing, soft;
-static int clips, layers;
 static float op = 1, xs = 1, xdx, xdy;
 static double retry_at;
 static HRESULT failed;
@@ -344,12 +339,6 @@ static void text_flush(void) {
 
 void gfx_shutdown(void) {
 	int i;
-	while (texs) {
-		gx_tex_free(texs);
-	}
-	while (bmps) {
-		gx_bmp_free(bmps);
-	}
 	dev_drop();
 	text_flush();
 	for (i = 0; i < NGEO; i++) {
@@ -403,9 +392,7 @@ struct gx_tex *gx_tex_new(int w, int h) {
 	if (!t) return NULL;
 	t->w = w;
 	t->h = h;
-	if (dc) {
-		tex_make(t);
-	}
+	tex_make(t);
 	t->next = texs;
 	texs = t;
 	return t;
@@ -461,7 +448,6 @@ bool gx_begin(struct gx_tex *t) {
 	ID2D1RenderTarget_Clear(RT, &z);
 	op = xs = 1;
 	xdx = xdy = 0;
-	clips = layers = 0;
 	drawing = true;
 	return true;
 }
@@ -469,12 +455,6 @@ bool gx_begin(struct gx_tex *t) {
 bool gx_end(void) {
 	HRESULT hr, why;
 	if (!drawing) return false;
-	for (; layers > 0; layers--) {
-		ID2D1RenderTarget_PopLayer(RT);
-	}
-	for (; clips > 0; clips--) {
-		ID2D1RenderTarget_PopAxisAlignedClip(RT);
-	}
 	drawing = false;
 	hr = ID2D1RenderTarget_EndDraw(RT, NULL, NULL);
 	ID3D11DeviceContext_Flush(ctx);
@@ -506,13 +486,11 @@ void gx_clip_push(float x, float y, float w, float h) {
 	if (!drawing) return;
 	r = (D2D1_RECT_F){ x, y, x + w, y + h };
 	ID2D1RenderTarget_PushAxisAlignedClip(RT, &r, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-	clips++;
 }
 
 void gx_clip_pop(void) {
-	if (!drawing || !clips) return;
+	if (!drawing) return;
 	ID2D1RenderTarget_PopAxisAlignedClip(RT);
-	clips--;
 }
 
 static ID2D1Brush *grad_brush(const struct gx_stop *stops, int n, float x0, float y0, float x1, float y1, float a) {
@@ -553,7 +531,6 @@ static ID2D1Brush *grad_brush(const struct gx_stop *stops, int n, float x0, floa
 static void push(D2D1_RECT_F r, float a, ID2D1Brush *mask) {
 	D2D1_LAYER_PARAMETERS1 p = { r, NULL, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, { .m = { { 1, 0 }, { 0, 1 }, { 0, 0 } } }, a, mask, D2D1_LAYER_OPTIONS1_NONE };
 	dc->lpVtbl->PushLayer(dc, &p, NULL);
-	layers++;
 }
 
 void gx_layer_push(float a) {
@@ -567,9 +544,8 @@ void gx_mask_push(float x, float y, float w, float h, const struct gx_stop *stop
 }
 
 void gx_layer_pop(void) {
-	if (!drawing || !layers) return;
+	if (!drawing) return;
 	ID2D1RenderTarget_PopLayer(RT);
-	layers--;
 }
 
 void gx_fill_rect(float x, float y, float w, float h, struct gx_color c) {
@@ -591,7 +567,7 @@ void gx_stroke_rrect(float x, float y, float w, float h, float r, float sw, stru
 	D2D1_ROUNDED_RECT rr;
 	if (!drawing || w <= sw || h <= sw || sw <= 0) return;
 	k = sw / 2;
-	rr = rrect(x + k, y + k, w - sw, h - sw, fminf(r, fminf(w, h) / 2) - k);
+	rr = rrect(x + k, y + k, w - sw, h - sw, r - k);
 	ID2D1RenderTarget_DrawRoundedRectangle(RT, &rr, col(c), sw, NULL);
 }
 
@@ -801,8 +777,8 @@ void gx_icon(enum gx_icon i, float x, float y, float size, float sw, struct gx_c
 	ID2D1Brush *b;
 	if (!drawing || i < 0 || i >= IC_COUNT || size <= 0) return;
 	for (k = 0; k < 2; k++) {
-		if (!icons[i][k] && icon_src[i].d[k]) {
-			icons[i][k] = svg_path(icon_src[i].d[k]);
+		if (!icons[i][k] && icon_src[i][k]) {
+			icons[i][k] = svg_path(icon_src[i][k]);
 		}
 	}
 	s = size / 24;
@@ -1016,9 +992,7 @@ struct gx_bmp *gx_bmp_new(int w, int h) {
 	if (!b) return NULL;
 	b->w = w;
 	b->h = h;
-	if (dc) {
-		bmp_make(b);
-	}
+	bmp_make(b);
 	b->next = bmps;
 	bmps = b;
 	return b;
@@ -1038,7 +1012,7 @@ void gx_bmp_free(struct gx_bmp *b) {
 }
 
 bool gx_bmp_set(struct gx_bmp *b, const void *pbgra, int stride) {
-	if (b && !b->bmp && dc) {
+	if (b && !b->bmp) {
 		bmp_make(b);
 	}
 	return b && b->bmp && pbgra && SUCCEEDED(ID2D1Bitmap_CopyFromMemory(b->bmp, NULL, pbgra, (UINT32)stride));
