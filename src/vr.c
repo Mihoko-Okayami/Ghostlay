@@ -443,10 +443,7 @@ bool vr_prop_bool(TrackedDeviceIndex_t d, ETrackedDeviceProperty p) {
 int vr_prop_str(TrackedDeviceIndex_t d, ETrackedDeviceProperty p, char *out, int cap) {
 	ETrackedPropertyError e = ETrackedPropertyError_TrackedProp_Success;
 	uint32_t n = g_sys->GetStringTrackedDeviceProperty(d, p, out, (uint32_t)cap, &e);
-	if (e != ETrackedPropertyError_TrackedProp_Success || !n || n > (uint32_t)cap) {
-		out[0] = 0;
-		return 0;
-	}
+	if (e != ETrackedPropertyError_TrackedProp_Success || !n || n > (uint32_t)cap) return 0;
 	out[n - 1] = 0;
 	return (int)n - 1;
 }
@@ -457,9 +454,7 @@ bool vr_setting_str(const char *sec, const char *key, char *out, int cap) {
 	if (!g_set) return false;
 	g_set->GetString((char *)sec, (char *)key, out, (uint32_t)cap, &e);
 	out[cap - 1] = 0;
-	if (e == EVRSettingsError_VRSettingsError_None) return out[0] != 0;
-	out[0] = 0;
-	return false;
+	return e == EVRSettingsError_VRSettingsError_None && out[0];
 }
 
 void vr_autolaunch(bool on) {
@@ -626,12 +621,8 @@ void ovl_clear(struct ovl *o) {
 
 bool ovl_world(const struct ovl *o, HmdMatrix34_t *m) {
 	const HmdMatrix34_t *p = o->xf_kind == XF_REL ? vr_pose(o->xf_dev) : NULL;
-	if (o->xf_kind == XF_ABS) {
-		*m = o->xf;
-		return true;
-	}
-	if (!p) return false;
-	*m = m34_mul(p, &o->xf);
+	if (o->xf_kind != XF_ABS && !p) return false;
+	*m = p ? m34_mul(p, &o->xf) : o->xf;
 	return true;
 }
 

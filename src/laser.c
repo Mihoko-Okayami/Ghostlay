@@ -72,7 +72,6 @@ static struct laser_target *stick_want, *stick_on;
 static float push, stick_x, stick_y;
 static double in_wait;
 static bool in_said, stick_set, armed;
-static uint8_t pix[CUR_PX * CUR_PX * 4];
 
 static float tw_at(const struct tween *t, double now) {
 	float k = t->dur > 0 ? clampf((float)(now - t->t0) / t->dur, 0, 1) : 1;
@@ -93,10 +92,12 @@ static float pv(int k, int n, int c) {
 	return n < 0 ? 0 : prof[k][n][c];
 }
 
-static void bake(struct ovl *o, int k) {
-	uint8_t *p = pix;
+static void set_tex(struct hand *h, int k) {
+	uint8_t pix[CUR_PX * CUR_PX * 4], *p = pix;
 	float f, t, g, a;
 	int i, j, n;
+	if (h->tex == k) return;
+	h->tex = k;
 	for (j = 0; j < CUR_PX; j++) {
 		for (i = 0; i < CUR_PX; i++, p += 4) {
 			f = 31.5f - hypotf(i + 0.5f - CUR_PX / 2, j + 0.5f - CUR_PX / 2);
@@ -108,13 +109,7 @@ static void bake(struct ovl *o, int k) {
 			p[3] = (uint8_t)(a + 0.5f);
 		}
 	}
-	ovl_raw(o, pix, CUR_PX, CUR_PX);
-}
-
-static void set_tex(struct hand *h, int k) {
-	if (h->tex == k) return;
-	h->tex = k;
-	bake(&h->cur, k);
+	ovl_raw(&h->cur, pix, CUR_PX, CUR_PX);
 }
 
 static bool manifest(void) {
@@ -482,11 +477,8 @@ void laser_stick_pos(struct laser_target *t, float *x, float *y) {
 }
 
 static int stick_hand(void) {
-	int i;
-	for (i = 0; stick_want && i < 2; i++) {
-		if (hands[i].hov == stick_want && stick_want->hand == i) return i;
-	}
-	return -1;
+	int i = stick_want ? stick_want->hand : -1;
+	return i >= 0 && hands[i].hov == stick_want ? i : -1;
 }
 
 bool laser_update(double dt) {
