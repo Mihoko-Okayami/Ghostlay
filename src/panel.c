@@ -135,15 +135,12 @@ static float text(int f, const WCHAR *s, float x, float y, float w, float h, str
 	return gx_text(fnt[f], s, x, y, w, h, c, fl);
 }
 
-static float lh(int f) {
-	return f == F_T22B || f == F_T22 ? 26 : 24;
-}
-
 static void wtext(int f, const WCHAR *s, float x, float y, float w, float h, struct gx_color c, int fl) {
 	int n = 1;
+	float l = f == F_T22B || f == F_T22 ? 26 : 24;
 	gx_measure(fnt[f], s, w, GT_WRAP | GT_LINES(2) | GT_ELLIPSIS | fl, &n);
 	n = n < 1 ? 1 : n;
-	text(f, s, x, y + (h - n * lh(f)) / 2, w, lh(f), c, GT_WRAP | GT_LINES(2) | GT_ELLIPSIS | fl);
+	text(f, s, x, y + (h - n * l) / 2, w, l, c, GT_WRAP | GT_LINES(2) | GT_ELLIPSIS | fl);
 }
 
 static float fitw(int f, const WCHAR *s, float fw) {
@@ -334,7 +331,8 @@ static float hdr_btn(int id, const struct btn *b, enum gx_icon ic, float isw, co
 	return x;
 }
 
-static void sw(int id, float x, float y, bool on) {
+static void sw(int id, float y, bool on) {
+	float x = SW_X;
 	int k = st(id);
 	if (on) {
 		gx_fill_rrect(x + 6, y + 6, 76, 44, 22, tint(col_accent(), k));
@@ -379,8 +377,8 @@ static void thumb(int id, float x, float y) {
 	gx_fill_circle(x, y, 15, col_rgb(C_TEXT));
 }
 
-static void slider(int id, float x, float y, float w, bool mid) {
-	float t = fmaxf(0, fminf(1, cfg_norm(range_of(id)))), p, a, b;
+static void slider(int id, float y, bool mid) {
+	float x = SL_X, w = SL_W, t = fmaxf(0, fminf(1, cfg_norm(range_of(id)))), p, a, b;
 	p = x + t * w;
 	a = mid ? fminf(p, x + w / 2) : x;
 	b = mid ? fmaxf(p, x + w / 2) : p;
@@ -450,14 +448,6 @@ static void line(float y) {
 	gx_fill_rect(sec_x, y, sec_w, 2, wa(0.06f));
 }
 
-static float rsec(float y, float rows, enum str_id t, int id, bool on) {
-	float gw = fit(&b_ghost, tr(S_RESET), 0, 440), cy = sec(384, y, 848, rows, t, gw);
-	gx_opacity(on || fade < 1 ? 1 : 0.4f);
-	btn(on ? id : W_NONE, &b_ghost, 1224 - gw, y, gw, IC_RESET, 2.2f, tr(S_RESET));
-	gx_opacity(1);
-	return cy;
-}
-
 static bool changed_from(int id) {
 	struct cfg d;
 	cfg_defaults(&d);
@@ -480,6 +470,15 @@ static bool changed_from(int id) {
 		return g_cfg.bat_ntiers != d.bat_ntiers || memcmp(g_cfg.bat_tiers, d.bat_tiers, d.bat_ntiers * sizeof(*d.bat_tiers));
 	}
 	return false;
+}
+
+static float rsec(float y, float rows, enum str_id t, int id) {
+	bool on = changed_from(id);
+	float gw = fit(&b_ghost, tr(S_RESET), 0, 440), cy = sec(384, y, 848, rows, t, gw);
+	gx_opacity(on || fade < 1 ? 1 : 0.4f);
+	btn(on ? id : W_NONE, &b_ghost, 1224 - gw, y, gw, IC_RESET, 2.2f, tr(S_RESET));
+	gx_opacity(1);
+	return cy;
 }
 
 static float ctl(float y, float h) {
@@ -507,13 +506,13 @@ static void label(float y, float h, enum str_id t, const WCHAR *sub, float right
 }
 
 static void swrow(int id, float y, float h, enum str_id t, const WCHAR *sub, bool on) {
-	sw(id, SW_X, ctl(y, h), on);
+	sw(id, ctl(y, h), on);
 	label(y, h, t, sub, SW_X);
 }
 
 static void srow(int id, float y, float h, enum str_id t, const WCHAR *sub, const WCHAR *val, bool mid) {
 	text(F_D22, val, CR - tw(F_D22, val, GT_TNUM), y + 2, 0, h - 2, col_rgb(C_TEXT), GT_TNUM);
-	slider(id, SL_X, ctl(y, h), SL_W, mid);
+	slider(id, ctl(y, h), mid);
 	label(y, h, t, sub, SL_X);
 }
 
@@ -674,14 +673,14 @@ static void pg_watch(void) {
 	SYSTEMTIME t;
 	float y;
 	hdr_title(S_P_WATCH, HDR_CLOSE - 16);
-	y = rsec(TOP, 3 * RH, S_WP_PLACEMENT, W_WATCH_RESET, changed_from(W_WATCH_RESET));
+	y = rsec(TOP, 3 * RH, S_WP_PLACEMENT, W_WATCH_RESET);
 	seg(W_WRIST, ctl(y, RH), tr(S_WP_LEFT), tr(S_WP_RIGHT), g_cfg.wrist);
 	label(y, RH, S_WP_WRIST, tr(S_WP_WRIST_SUB), SEG_X);
 	fmt_num(b, 64, g_cfg.watch_size, 0, L"%");
 	srow(W_SIZE, y + RH, RH, S_WP_SIZE, tr(S_WP_SIZE_SUB), b, false);
 	fmt_num(b, 64, g_cfg.watch_angle, 0, L"°");
 	srow(W_ANGLE, y + 2 * RH, RH, S_WP_ANGLE, tr(S_WP_ANGLE_SUB), b, false);
-	y = rsec(y + 3 * RH + 8 + GAP, 4 * RH, S_WP_DISPLAY, W_DISPLAY_RESET, changed_from(W_DISPLAY_RESET));
+	y = rsec(y + 3 * RH + 8 + GAP, 4 * RH, S_WP_DISPLAY, W_DISPLAY_RESET);
 	seg(W_CLOCK, ctl(y, RH), tr(S_WP_12H), tr(S_WP_24H), g_cfg.clock24);
 	now_time(&t);
 	fmt_time_ampm(tb, 24, &t, g_cfg.clock24);
@@ -826,7 +825,7 @@ static void pg_cards(void) {
 	WCHAR b[32];
 	float y;
 	hdr_title(S_P_CARDS, hdr_btn(W_PREVIEW, previewing ? &b_hacc : &b_head, IC_EYE, 2.2f, tr(S_CP_PREVIEW)) - 16);
-	y = rsec(shared_note(TOP), 4 * R1, S_CP_POSITION, W_POS_RESET, changed_from(W_POS_RESET));
+	y = rsec(shared_note(TOP), 4 * R1, S_CP_POSITION, W_POS_RESET);
 	fmt_num(b, 32, g_cfg.notif_dist, 2, tr(S_CP_M));
 	srow(W_DIST, y, R1, S_CP_DISTANCE, NULL, b, false);
 	fmt_num(b, 32, g_cfg.notif_angle, 0, L"°");
@@ -835,7 +834,7 @@ static void pg_cards(void) {
 	srow(W_HOFF, y + 2 * R1, R1, S_CP_HOFF, NULL, b, true);
 	fmt_num(b, 32, g_cfg.notif_size, 0, L"%");
 	srow(W_NSIZE, y + 3 * R1, R1, S_CP_SIZE, NULL, b, false);
-	y = rsec(y + 4 * R1 + 8 + GAP, 2 * R1, S_CP_DURATION, W_DUR_RESET, changed_from(W_DUR_RESET));
+	y = rsec(y + 4 * R1 + 8 + GAP, 2 * R1, S_CP_DURATION, W_DUR_RESET);
 	fmt_num(b, 32, g_cfg.dur_min, 0, tr(S_CP_S));
 	stepper(W_MIN_DEC, ctl(y, R1), b, CR_DUR_MIN);
 	label(y, R1, S_CP_MIN, NULL, CR - 200);
@@ -855,14 +854,14 @@ static void pg_notif(void) {
 	y = sec(384, TOP, 848, RH, -1, 0);
 	swrow(W_NOTIFS, y, RH, S_NP_SHOW, tr(S_NP_SHOW_SUB), g_cfg.notif_on);
 	dim(off);
-	y = rsec(y + RH + GAP, 2 * R1, S_BEHAVIOR, W_NBEH_RESET, changed_from(W_NBEH_RESET));
+	y = rsec(y + RH + GAP, 2 * R1, S_BEHAVIOR, W_NBEH_RESET);
 	swrow(W_NSOUND, y, R1, S_NP_NOTIF_SOUND, NULL, g_cfg.notif_sound);
 	dim(off || !g_cfg.notif_sound);
 	fmt_num(b, 32, g_cfg.notif_volume, 0, L"%");
 	srow(W_VOLUME, y + R1, R1, S_VOLUME, NULL, b, false);
 	dim(off);
 	y = sec(384, y + 2 * R1 + 8 + GAP, 848, RH, S_NP_DISCORD, 0);
-	sw(W_DISCORD, SW_X, ctl(y, RH), g_cfg.discord);
+	sw(W_DISCORD, ctl(y, RH), g_cfg.discord);
 	discord_line(y, RH);
 	y = sec(384, y + RH + 8 + GAP, 848, 2 * RH, S_NP_EXTERNAL, 440);
 	udp_line(y - 56);
@@ -879,27 +878,7 @@ static void pg_notif(void) {
 	dim(false);
 }
 
-static void dashes(float x, float y, float len, bool vert, struct gx_color c) {
-	int n = (int)fmaxf(1, roundf(len / 12)), i;
-	float s = len / n, p;
-	for (i = 0; i < n; i++) {
-		p = i * s + (s - 6) / 2;
-		gx_fill_rect(vert ? x : x + p, vert ? y + p : y, vert ? 2 : 6, vert ? 6 : 2, c);
-	}
-}
-
-static void dashed(float x, float y, float w, float h, float r, struct gx_color c) {
-	gx_arc(x + r, y + r, r - 1, 2, 270, 90, c);
-	gx_arc(x + w - r, y + r, r - 1, 2, 0, 90, c);
-	gx_arc(x + w - r, y + h - r, r - 1, 2, 90, 90, c);
-	gx_arc(x + r, y + h - r, r - 1, 2, 180, 90, c);
-	dashes(x + r, y, w - 2 * r, false, c);
-	dashes(x + r, y + h - 2, w - 2 * r, false, c);
-	dashes(x, y + r, h - 2 * r, true, c);
-	dashes(x + w - 2, y + r, h - 2 * r, true, c);
-}
-
-static float chip(int i, float x, float y) {
+static void chip(int i, float x, float y) {
 	WCHAR b[16];
 	bool crit = i == g_cfg.bat_ntiers - 1, one = g_cfg.bat_ntiers < 2, ed = kp == KP_TIER + i;
 	uint32_t c = crit ? C_CRIT : C_WARN;
@@ -917,12 +896,24 @@ static float chip(int i, float x, float y) {
 	if (!one) {
 		hit(W_TIER_DEL + i, x + ew, y, w - ew, 56);
 	}
-	return w;
 }
 
 static void add_btn(float x, float y) {
+	struct gx_color c = kp == KP_TIER + g_cfg.bat_ntiers ? col_accent() : wa(0.4f);
+	float s = 40 / 3.0f, p;
+	int i;
 	gx_fill_rrect(x, y, 56, 56, 8, wa(0.06f * st(W_TIER_ADD)));
-	dashed(x, y, 56, 56, 8, kp == KP_TIER + g_cfg.bat_ntiers ? col_accent() : wa(0.4f));
+	gx_arc(x + 8, y + 8, 7, 2, 270, 90, c);
+	gx_arc(x + 48, y + 8, 7, 2, 0, 90, c);
+	gx_arc(x + 48, y + 48, 7, 2, 90, 90, c);
+	gx_arc(x + 8, y + 48, 7, 2, 180, 90, c);
+	for (i = 0; i < 3; i++) {
+		p = i * s + (s - 6) / 2;
+		gx_fill_rect(x + 8 + p, y, 6, 2, c);
+		gx_fill_rect(x + 8 + p, y + 54, 6, 2, c);
+		gx_fill_rect(x, y + 8 + p, 2, 6, c);
+		gx_fill_rect(x + 54, y + 8 + p, 2, 6, c);
+	}
 	gx_icon(IC_PLUS, x + 17, y + 17, 22, 2.4f, col_rgb(C_SOFT));
 	hit(W_TIER_ADD, x, y, 56, 56);
 }
@@ -951,7 +942,7 @@ static void pg_alerts(void) {
 	swrow(W_ALERTS, y, RH, S_N_LOW_BATTERY, tr(S_AP_ALERTS_SUB), g_cfg.bat_alerts);
 	swrow(W_CHARGE, y + RH, RH, S_AP_CHARGE, tr(S_AP_CHARGE_SUB), g_cfg.bat_charge);
 	dim(!any);
-	y = rsec(y + 2 * RH + 8 + GAP, 2 * RH + R1, S_BEHAVIOR, W_ABEH_RESET, changed_from(W_ABEH_RESET));
+	y = rsec(y + 2 * RH + 8 + GAP, 2 * RH + R1, S_BEHAVIOR, W_ABEH_RESET);
 	swrow(W_ASOUND, y, RH, S_AP_SOUND, tr(S_AP_SOUND_SUB), g_cfg.bat_sound);
 	dim(!any || !g_cfg.bat_sound);
 	fmt_num(b, 32, g_cfg.bat_volume, 0, L"%");
@@ -959,14 +950,13 @@ static void pg_alerts(void) {
 	dim(!any);
 	swrow(W_ADND, y + RH + R1, RH, S_AP_DND, tr(S_AP_DND_SUB), g_cfg.bat_dnd);
 	dim(false);
-	y = rsec(y + 2 * RH + R1 + 8 + GAP, 72 + 56, S_AP_THRESHOLDS, W_TIER_RESET, changed_from(W_TIER_RESET));
+	y = rsec(y + 2 * RH + R1 + 8 + GAP, 72 + 56, S_AP_THRESHOLDS, W_TIER_RESET);
 	line(y);
-	x = CX;
 	for (i = 0; i < g_cfg.bat_ntiers; i++) {
-		x += chip(i, x, y + 8) + 8;
+		chip(i, CX + 160 * i, y + 8);
 	}
 	if (g_cfg.bat_ntiers < MAX_TIERS) {
-		add_btn(x, y + 8);
+		add_btn(CX + 160 * i, y + 8);
 	}
 	y += 72;
 	line(y);
@@ -981,7 +971,7 @@ static void pg_alerts(void) {
 		gx_icon(di[i][0], ix, y + i * R1 + 21, 24, 2.2f, col_rgb(on ? C_SOFT : C_DIM));
 		gx_icon(di[i][1], ix + 26, y + i * R1 + 21, 24, 2.2f, col_rgb(on ? C_SOFT : C_DIM));
 		text(F_T22B, tr(dn[i]), CX, y + i * R1 + 2, SW_X - 64 - 26 - 16 - CX, R1 - 2, col_rgb(on ? C_TEXT : C_SOFT), GT_ELLIPSIS);
-		sw(W_DEV + i, SW_X, ctl(y + i * R1, R1), on);
+		sw(W_DEV + i, ctl(y + i * R1, R1), on);
 	}
 	dim(false);
 }
