@@ -444,7 +444,6 @@ static void stop(void) {
 	if (hooked[EV_LIST]) {
 		ok(mgr->lpVtbl->remove_SessionsChanged(mgr, tok[EV_LIST]), "remove SessionsChanged");
 	}
-	hooked[EV_CUR] = hooked[EV_LIST] = false;
 	mgr->lpVtbl->Release(mgr);
 	mgr = NULL;
 }
