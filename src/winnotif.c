@@ -581,7 +581,6 @@ static void start(struct ctx *c) {
 		block(c);
 		return;
 	}
-	c->blocked = false;
 	why = open_db(c);
 	if (!why && poll(c) < 0) {
 		why = "wpndatabase.db cannot be read";
