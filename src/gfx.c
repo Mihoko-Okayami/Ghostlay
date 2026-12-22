@@ -72,7 +72,6 @@ struct lay {
 
 struct grad {
 	uint64_t key;
-	ID2D1GradientStopCollection *sc;
 	ID2D1LinearGradientBrush *br;
 };
 
@@ -235,7 +234,6 @@ static void dev_drop(void) {
 	}
 	for (i = 0; i < NGRAD; i++) {
 		rel(&grads[i].br);
-		rel(&grads[i].sc);
 	}
 	rel(&brush);
 	rel(&dc);
@@ -420,7 +418,6 @@ static void lost(HRESULT hr, HRESULT why) {
 
 bool gx_begin(struct gx_tex *t) {
 	D2D1_COLOR_F z = { 0, 0, 0, 0 };
-	D2D1_MATRIX_3X2_F m;
 	if (drawing || !t || !dev_ensure()) return false;
 	if (!t->bmp && !tex_make(t)) {
 		lost(S_OK, ID3D11Device_GetDeviceRemovedReason(dev));
@@ -430,13 +427,11 @@ bool gx_begin(struct gx_tex *t) {
 		dc->lpVtbl->SetTarget(dc, (ID2D1Image *)t->bmp);
 		cur = t;
 	}
-	m = mat(1, 0, 0);
 	ID2D1RenderTarget_BeginDraw(RT);
-	ID2D1RenderTarget_SetTransform(RT, &m);
 	ID2D1RenderTarget_Clear(RT, &z);
-	op = xs = 1;
-	xdx = xdy = 0;
+	op = 1;
 	drawing = true;
+	gx_transform(1, 0, 0);
 	return true;
 }
 
@@ -484,6 +479,7 @@ void gx_clip_pop(void) {
 static ID2D1Brush *grad_brush(const struct gx_stop *stops, int n, float x0, float y0, float x1, float y1, float a) {
 	uint64_t key;
 	struct grad *g = NULL;
+	ID2D1GradientStopCollection *sc = NULL;
 	int i;
 	D2D1_GRADIENT_STOP gs[8];
 	D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES lp;
@@ -499,15 +495,15 @@ static ID2D1Brush *grad_brush(const struct gx_stop *stops, int n, float x0, floa
 		g = &grads[grad_next];
 		grad_next = (grad_next + 1) % NGRAD;
 		rel(&g->br);
-		rel(&g->sc);
 		for (i = 0; i < n; i++) {
 			gs[i] = (D2D1_GRADIENT_STOP){ stops[i].pos, { stops[i].c.r, stops[i].c.g, stops[i].c.b, stops[i].c.a } };
 		}
 		lp = (D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES){ { x0, y0 }, { x1, y1 } };
-		if (FAILED(RT->lpVtbl->CreateGradientStopCollection(RT, gs, n, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP, &g->sc)) || FAILED(ID2D1RenderTarget_CreateLinearGradientBrush(RT, &lp, NULL, g->sc, &g->br))) {
-			rel(&g->sc);
-			return NULL;
+		if (SUCCEEDED(RT->lpVtbl->CreateGradientStopCollection(RT, gs, n, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP, &sc))) {
+			ID2D1RenderTarget_CreateLinearGradientBrush(RT, &lp, NULL, sc, &g->br);
+			rel(&sc);
 		}
+		if (!g->br) return NULL;
 		g->key = key;
 	}
 	ID2D1LinearGradientBrush_SetStartPoint(g->br, ((D2D1_POINT_2F){ x0, y0 }));
