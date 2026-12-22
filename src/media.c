@@ -144,7 +144,7 @@ static void text(HSTRING h, WCHAR *out, int cap) {
 }
 
 double media_pos(const struct media_snap *m, double now) {
-	double p = m->pos + (m->playing ? now - m->stamp : 0);
+	double p = m->pos + (m->playing ? (now - m->stamp) * m->rate : 0);
 	return p < 0 ? 0 : m->dur > 0 && p > m->dur ? m->dur : p;
 }
 
@@ -158,13 +158,14 @@ static void publish(void) {
 	app_wake();
 }
 
-static void set_playing(bool on) {
+static void set_playing(bool on, double rate) {
 	double t;
-	if (on == w.playing) return;
+	if (on == w.playing && rate == w.rate) return;
 	t = now_s();
 	w.pos = media_pos(&w, t);
 	w.stamp = t;
 	w.playing = on;
+	w.rate = rate;
 	wdirty = true;
 }
 
@@ -179,12 +180,17 @@ static void set_cover(bool got, bool fresh) {
 	}
 }
 
-static int status(IGlobalSystemMediaTransportControlsSession *s) {
+static int status(IGlobalSystemMediaTransportControlsSession *s, double *rate) {
+	IReference_DOUBLE *v = NULL;
 	IGlobalSystemMediaTransportControlsSessionPlaybackInfo *pi = NULL;
 	GlobalSystemMediaTransportControlsSessionPlaybackStatus st = GlobalSystemMediaTransportControlsSessionPlaybackStatus_Closed;
 	bool r;
 	if (!ok(s->lpVtbl->GetPlaybackInfo(s, &pi), "playback info") || !pi) return -1;
 	r = ok(pi->lpVtbl->get_PlaybackStatus(pi, &st), "playback status");
+	if (rate && SUCCEEDED(pi->lpVtbl->get_PlaybackRate(pi, &v)) && v) {
+		v->lpVtbl->get_Value(v, rate);
+		v->lpVtbl->Release(v);
+	}
 	pi->lpVtbl->Release(pi);
 	return r ? (int)st : -1;
 }
@@ -206,7 +212,7 @@ static IGlobalSystemMediaTransportControlsSession *pick(bool *lost) {
 	if (!ok(hr, "current session")) {
 		cur = NULL;
 	}
-	if (cur && status(cur) == PLAYING) return cur;
+	if (cur && status(cur, NULL) == PLAYING) return cur;
 	if (ok(mgr->lpVtbl->GetSessions(mgr, &v), "sessions") && v) {
 		if (!ok(v->lpVtbl->get_Size(v, &n), "session count")) {
 			n = 0;
@@ -214,7 +220,7 @@ static IGlobalSystemMediaTransportControlsSession *pick(bool *lost) {
 		for (i = 0; i < n && !s; i++) {
 			c = NULL;
 			if (!ok(v->lpVtbl->GetAt(v, i, &c), "session") || !c) continue;
-			if (status(c) == PLAYING) {
+			if (status(c, NULL) == PLAYING) {
 				s = c;
 			} else {
 				c->lpVtbl->Release(c);
@@ -364,15 +370,16 @@ static void read_tl(bool fresh) {
 
 static bool read_pass(unsigned int p, double t) {
 	bool lost = false, fresh;
+	double rate = 1;
 	int st;
 	if ((p & R_SEL) && wire(pick(&lost))) {
 		p |= R_ALL;
 	}
 	if (lost || !ses) return lost;
 	if (p & R_PLAY) {
-		st = status(ses);
+		st = status(ses, &rate);
 		if (st >= 0) {
-			set_playing(st == PLAYING);
+			set_playing(st == PLAYING, rate > 0 && rate < 100 ? rate : 1);
 		}
 	}
 	fresh = (p & R_PROPS) && read_props(t);
@@ -396,7 +403,7 @@ static void run_cmds(const LONG *n) {
 			hr = i == MEDIA_PREV ? ses->lpVtbl->TrySkipPreviousAsync(ses, &op) : i == MEDIA_NEXT ? ses->lpVtbl->TrySkipNextAsync(ses, &op) : ses->lpVtbl->TryTogglePlayPauseAsync(ses, &op);
 			if (!ok(hr, "command") || !op) break;
 			if (i == MEDIA_TOGGLE) {
-				set_playing(!w.playing);
+				set_playing(!w.playing, w.rate);
 				publish();
 			}
 			r = await(op, &IID_IAsyncOperationCompletedHandler_boolean, "command") && ok(op->lpVtbl->GetResults(op, &done), "command result");
@@ -611,6 +618,7 @@ static void dump(void) {
 }
 
 int media_selftest(void) {
+	static const struct media_snap fast = { .playing = true, .pos = 10, .dur = 100, .stamp = 5, .rate = 2 };
 	static const WCHAR raw[] = L"a\nb\tc\u2028d\x85" L"e";
 	static const WCHAR *const names[][2] = { { L"Spotify.exe", L"Spotify" }, { L"SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", L"Spotify" }, { L"Chrome", L"Chrome" }, { L"{6D809377-6AF0-444B-8957-A3773F02200E}\\VideoLAN\\VLC\\vlc.exe", L"vlc" } };
 	WCHAR b[64];
@@ -632,6 +640,10 @@ int media_selftest(void) {
 			glog("media: app name case %d failed", i);
 			fail++;
 		}
+	}
+	if (media_pos(&fast, 20) != 40 || media_pos(&fast, 60) != 100) {
+		glog("media: wrong position at double speed");
+		fail++;
 	}
 	media_init();
 	for (run = 0; run < 2; run++) {

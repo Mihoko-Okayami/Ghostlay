@@ -122,6 +122,9 @@ namespace Windows.Media.Control
 	{
 		[propget] HRESULT Controls([out, retval] IInspectable **value);
 		[propget] HRESULT PlaybackStatus([out, retval] Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus *value);
+		[propget] HRESULT PlaybackType([out, retval] IInspectable **value);
+		[propget] HRESULT AutoRepeatMode([out, retval] IInspectable **value);
+		[propget] HRESULT PlaybackRate([out, retval] Windows.Foundation.IReference<DOUBLE> **value);
 	}
 	[contract(Windows.Foundation.UniversalApiContract, 7.0), exclusiveto(Windows.Media.Control.GlobalSystemMediaTransportControlsSessionTimelineProperties), uuid(ede34136-6f25-588d-8ecf-ea5b6735aaa5)]
 	interface IGlobalSystemMediaTransportControlsSessionTimelineProperties : IInspectable

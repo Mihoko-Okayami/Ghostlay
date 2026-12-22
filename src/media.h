@@ -12,7 +12,7 @@ enum { MEDIA_PREV, MEDIA_TOGGLE, MEDIA_NEXT };
 struct media_snap {
 	uint32_t version;
 	bool active, playing, has_cover;
-	double pos, dur, stamp;
+	double pos, dur, stamp, rate;
 	WCHAR title[160], artist[128];
 	uint8_t cover[ICON_PX * ICON_PX * 4];
 };
