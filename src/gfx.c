@@ -23,7 +23,6 @@
 #define FNV0 0xCBF29CE484222325ull
 #define NFONT 64
 #define NLAY 96
-#define NGEO 16
 #define NGRAD 8
 #define GT_ALIGN 3
 #define GT_NLINES(f) ((f) >> 8 & 255)
@@ -68,12 +67,6 @@ struct lay {
 	uint64_t key;
 	int len, font, flags;
 	float h;
-	uint32_t used;
-};
-
-struct geo {
-	uint64_t key;
-	ID2D1PathGeometry *g;
 	uint32_t used;
 };
 
@@ -147,8 +140,6 @@ static struct lay lays[NLAY];
 static int font_lang = -1;
 static const WCHAR *text_loc;
 static uint32_t lay_tick;
-static struct geo geos[NGEO];
-static uint32_t geo_tick;
 static struct grad grads[NGRAD];
 static int grad_next;
 static ID2D1PathGeometry *icons[IC_COUNT][2];
@@ -341,9 +332,6 @@ void gfx_shutdown(void) {
 	int i;
 	dev_drop();
 	text_flush();
-	for (i = 0; i < NGEO; i++) {
-		rel(&geos[i].g);
-	}
 	for (i = 0; i < IC_COUNT; i++) {
 		rel(&icons[i][0]);
 		rel(&icons[i][1]);
@@ -634,28 +622,9 @@ static bool geo_close(ID2D1PathGeometry **g, ID2D1GeometrySink *s) {
 	return ok;
 }
 
-static struct geo *geo_find(uint64_t key) {
-	struct geo *v = &geos[0], *e;
-	int i;
-	for (i = 0; i < NGEO; i++) {
-		e = &geos[i];
-		if (e->g && e->key == key) {
-			e->used = ++geo_tick;
-			return e;
-		}
-		if (!e->g || (v->g && e->used < v->used)) {
-			v = e;
-		}
-	}
-	rel(&v->g);
-	v->key = key;
-	v->used = ++geo_tick;
-	return v;
-}
-
 void gx_arc(float cx, float cy, float r, float sw, float start_deg, float sweep_deg, struct gx_color c) {
-	float k[5] = { cx, cy, r, start_deg, sweep_deg }, a0, a1;
-	struct geo *e;
+	float a0 = start_deg * DEG, a1 = (start_deg + sweep_deg) * DEG;
+	ID2D1PathGeometry *g = NULL;
 	ID2D1GeometrySink *s;
 	D2D1_ARC_SEGMENT as;
 	if (!drawing || r <= 0 || sweep_deg <= 0) return;
@@ -663,19 +632,15 @@ void gx_arc(float cx, float cy, float r, float sw, float start_deg, float sweep_
 		gx_stroke_circle(cx, cy, r, sw, c);
 		return;
 	}
-	e = geo_find(fnv(k, sizeof(k), FNV0 ^ 1));
-	if (!e->g) {
-		s = geo_open(&e->g);
-		if (!s) return;
-		a0 = start_deg * DEG;
-		a1 = (start_deg + sweep_deg) * DEG;
-		as = (D2D1_ARC_SEGMENT){ { cx + r * sinf(a1), cy - r * cosf(a1) }, { r, r }, 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, sweep_deg > 180 ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL };
-		ID2D1GeometrySink_BeginFigure(s, ((D2D1_POINT_2F){ cx + r * sinf(a0), cy - r * cosf(a0) }), D2D1_FIGURE_BEGIN_HOLLOW);
-		ID2D1GeometrySink_AddArc(s, &as);
-		ID2D1GeometrySink_EndFigure(s, D2D1_FIGURE_END_OPEN);
-		if (!geo_close(&e->g, s)) return;
-	}
-	ID2D1RenderTarget_DrawGeometry(RT, (ID2D1Geometry *)e->g, col(c), sw, round_st);
+	s = geo_open(&g);
+	if (!s) return;
+	as = (D2D1_ARC_SEGMENT){ { cx + r * sinf(a1), cy - r * cosf(a1) }, { r, r }, 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, sweep_deg > 180 ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL };
+	ID2D1GeometrySink_BeginFigure(s, ((D2D1_POINT_2F){ cx + r * sinf(a0), cy - r * cosf(a0) }), D2D1_FIGURE_BEGIN_HOLLOW);
+	ID2D1GeometrySink_AddArc(s, &as);
+	ID2D1GeometrySink_EndFigure(s, D2D1_FIGURE_END_OPEN);
+	if (!geo_close(&g, s)) return;
+	ID2D1RenderTarget_DrawGeometry(RT, (ID2D1Geometry *)g, col(c), sw, round_st);
+	rel(&g);
 }
 
 void gx_line(float x0, float y0, float x1, float y1, float sw, struct gx_color c) {
