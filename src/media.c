@@ -357,7 +357,7 @@ static void read_tl(bool fresh) {
 	pos = ((double)p.Duration - (double)a.Duration) / 1e7;
 	dur = dur > 0 && dur < 1e7 ? dur : 0;
 	pos = pos < 1e7 ? pos : 0;
-	if (!fresh && at < w.stamp - 2 && fabs(dur - w.dur) < 0.5) return;
+	if (!fresh && (at < w.stamp - 2 || (lu.UniversalTime <= 0 && pos <= 0)) && fabs(dur - w.dur) < 0.5) return;
 	was = media_pos(&w, t);
 	d0 = w.dur;
 	w.pos = pos < 0 ? 0 : dur > 0 && pos > dur ? dur : pos;
