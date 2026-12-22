@@ -699,7 +699,7 @@ static void test_card(struct notif *n) {
 	n->timeout = 5;
 	put(n->title, ARRAYSIZE(n->title), tr(S_N_TEST_TITLE));
 	put(n->body, ARRAYSIZE(n->body), tr(S_N_TEST_BODY));
-	put(n->source, ARRAYSIZE(n->source), tr(S_APP_NAME));
+	put(n->source, ARRAYSIZE(n->source), L"Ghostlay");
 }
 
 static void begin(double now) {
@@ -982,7 +982,7 @@ static int hist_test(void) {
 	fail += notif_hist_version() != v + HIST_CAP + 5;
 	fail += notif_hist_read(HIST_CAP + 1, h) != HIST_CAP;
 	for (i = 0; i < HIST_CAP; i++) {
-		fail += _wtoi(h[i].title) != HIST_CAP + 4 - i || h[i].at.wMinute != HIST_CAP + 4 - i || wcscmp(h[i].source, tr(S_APP_NAME));
+		fail += _wtoi(h[i].title) != HIST_CAP + 4 - i || h[i].at.wMinute != HIST_CAP + 4 - i || wcscmp(h[i].source, L"Ghostlay");
 	}
 	qh = qn = 0;
 	for (i = 0; i < ICON_PX * ICON_PX * 4; i++) {

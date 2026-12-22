@@ -565,7 +565,7 @@ static void chrome(void) {
 	gx_fill_rect(334, 0, 2, PH, wa(0.06f));
 	gx_fill_rrect(24, 32, 56, 56, 16, col_accent_soft());
 	gx_icon(IC_GHOST, 36, 44, 32, 2, col_accent());
-	text(F_D28, tr(S_APP_NAME), 92, 32, 220, 32, col_rgb(C_TEXT), GT_ELLIPSIS);
+	text(F_D28, L"Ghostlay", 92, 32, 220, 32, col_rgb(C_TEXT), GT_ELLIPSIS);
 	text(F_T20, tr(S_CONFIGURATION), 92, 64, 220, 24, col_rgb(C_DIM), GT_ELLIPSIS);
 	for (i = 0; i < PG_NAV; i++) {
 		y = 120 + i * 80;

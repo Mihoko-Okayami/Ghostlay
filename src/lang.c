@@ -16,7 +16,6 @@ struct lang_info {
 };
 
 static const WCHAR *const t_en[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Configuration",
 	[S_RESET] = L"Reset",
 	[S_DEFAULT] = L"Default",
@@ -160,7 +159,6 @@ static const WCHAR *const t_en[S_COUNT] = {
 };
 
 static const WCHAR *const t_fr[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Configuration",
 	[S_RESET] = L"Réinitialiser",
 	[S_DEFAULT] = L"Par défaut",
@@ -304,7 +302,6 @@ static const WCHAR *const t_fr[S_COUNT] = {
 };
 
 static const WCHAR *const t_de[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Einstellungen",
 	[S_RESET] = L"Zurücksetzen",
 	[S_DEFAULT] = L"Standard",
@@ -448,7 +445,6 @@ static const WCHAR *const t_de[S_COUNT] = {
 };
 
 static const WCHAR *const t_es[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Configuración",
 	[S_RESET] = L"Restablecer",
 	[S_DEFAULT] = L"Por defecto",
@@ -592,7 +588,6 @@ static const WCHAR *const t_es[S_COUNT] = {
 };
 
 static const WCHAR *const t_es419[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Configuración",
 	[S_RESET] = L"Restablecer",
 	[S_DEFAULT] = L"Predeterminado",
@@ -736,7 +731,6 @@ static const WCHAR *const t_es419[S_COUNT] = {
 };
 
 static const WCHAR *const t_it[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Impostazioni",
 	[S_RESET] = L"Ripristina",
 	[S_DEFAULT] = L"Predefinito",
@@ -880,7 +874,6 @@ static const WCHAR *const t_it[S_COUNT] = {
 };
 
 static const WCHAR *const t_pt[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Configurações",
 	[S_RESET] = L"Redefinir",
 	[S_DEFAULT] = L"Padrão",
@@ -1024,7 +1017,6 @@ static const WCHAR *const t_pt[S_COUNT] = {
 };
 
 static const WCHAR *const t_nl[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Instellingen",
 	[S_RESET] = L"Herstellen",
 	[S_DEFAULT] = L"Standaard",
@@ -1168,7 +1160,6 @@ static const WCHAR *const t_nl[S_COUNT] = {
 };
 
 static const WCHAR *const t_da[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Indstillinger",
 	[S_RESET] = L"Nulstil",
 	[S_DEFAULT] = L"Standard",
@@ -1312,7 +1303,6 @@ static const WCHAR *const t_da[S_COUNT] = {
 };
 
 static const WCHAR *const t_nb[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Innstillinger",
 	[S_RESET] = L"Tilbakestill",
 	[S_DEFAULT] = L"Standard",
@@ -1456,7 +1446,6 @@ static const WCHAR *const t_nb[S_COUNT] = {
 };
 
 static const WCHAR *const t_sv[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Inställningar",
 	[S_RESET] = L"Återställ",
 	[S_DEFAULT] = L"Standard",
@@ -1600,7 +1589,6 @@ static const WCHAR *const t_sv[S_COUNT] = {
 };
 
 static const WCHAR *const t_fi[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Asetukset",
 	[S_RESET] = L"Palauta",
 	[S_DEFAULT] = L"Oletus",
@@ -1744,7 +1732,6 @@ static const WCHAR *const t_fi[S_COUNT] = {
 };
 
 static const WCHAR *const t_hu[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Beállítások",
 	[S_RESET] = L"Visszaállítás",
 	[S_DEFAULT] = L"Alapérték",
@@ -1888,7 +1875,6 @@ static const WCHAR *const t_hu[S_COUNT] = {
 };
 
 static const WCHAR *const t_pl[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Ustawienia",
 	[S_RESET] = L"Resetuj",
 	[S_DEFAULT] = L"Domyślnie",
@@ -2032,7 +2018,6 @@ static const WCHAR *const t_pl[S_COUNT] = {
 };
 
 static const WCHAR *const t_ru[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Настройки",
 	[S_RESET] = L"Сбросить",
 	[S_DEFAULT] = L"По умолчанию",
@@ -2176,7 +2161,6 @@ static const WCHAR *const t_ru[S_COUNT] = {
 };
 
 static const WCHAR *const t_uk[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"Налаштування",
 	[S_RESET] = L"Скинути",
 	[S_DEFAULT] = L"Типово",
@@ -2320,7 +2304,6 @@ static const WCHAR *const t_uk[S_COUNT] = {
 };
 
 static const WCHAR *const t_ja[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"設定",
 	[S_RESET] = L"リセット",
 	[S_DEFAULT] = L"既定",
@@ -2464,7 +2447,6 @@ static const WCHAR *const t_ja[S_COUNT] = {
 };
 
 static const WCHAR *const t_ko[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"설정",
 	[S_RESET] = L"초기화",
 	[S_DEFAULT] = L"기본값",
@@ -2608,7 +2590,6 @@ static const WCHAR *const t_ko[S_COUNT] = {
 };
 
 static const WCHAR *const t_zh_hans[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"设置",
 	[S_RESET] = L"重置",
 	[S_DEFAULT] = L"默认",
@@ -2752,7 +2733,6 @@ static const WCHAR *const t_zh_hans[S_COUNT] = {
 };
 
 static const WCHAR *const t_zh_hant[S_COUNT] = {
-	[S_APP_NAME] = L"Ghostlay",
 	[S_CONFIGURATION] = L"設定",
 	[S_RESET] = L"重設",
 	[S_DEFAULT] = L"預設",
