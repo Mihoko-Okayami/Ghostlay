@@ -224,39 +224,34 @@ static void dim(bool on) {
 	}
 }
 
-static void changed(void) {
-	cfg_changed();
-	dirty = true;
-}
-
 static void set_i(int *p, int v) {
 	if (*p == v) return;
 	*p = v;
-	changed();
+	cfg_changed();
 }
 
 static void set_b(bool *p, bool v) {
 	if (*p == v) return;
 	*p = v;
-	changed();
+	cfg_changed();
 }
 
 static void set_f(float *p, float v) {
 	if (*p == v) return;
 	*p = v;
-	changed();
+	cfg_changed();
 }
 
 static void set_r(int r, float v) {
 	if (cfg_set(r, v)) {
-		changed();
+		cfg_changed();
 	}
 }
 
 static void set_accent(uint32_t c) {
 	if (g_cfg.accent == c) return;
 	g_cfg.accent = c;
-	changed();
+	cfg_changed();
 }
 
 static void sync_hsv(void) {
@@ -1237,7 +1232,7 @@ static void kp_ok(void) {
 		g_cfg.bat_tiers[i] = (int)v;
 		g_cfg.bat_ntiers += i == g_cfg.bat_ntiers;
 		cfg_clamp(&g_cfg);
-		changed();
+		cfg_changed();
 	}
 	kp = KP_NONE;
 }
@@ -1275,18 +1270,18 @@ static void click(int id) {
 		if (g_cfg.bat_ntiers < 2 || i >= g_cfg.bat_ntiers) return;
 		memmove(&g_cfg.bat_tiers[i], &g_cfg.bat_tiers[i + 1], (MAX_TIERS - 1 - i) * sizeof(*g_cfg.bat_tiers));
 		g_cfg.bat_ntiers--;
-		changed();
+		cfg_changed();
 		return;
 	}
 	if (id >= W_DEV && id < W_DEV + DEV_TYPES) {
 		g_cfg.bat_devices ^= 1u << (id - W_DEV);
-		changed();
+		cfg_changed();
 		return;
 	}
 	for (i = 0; i < (int)ARRAYSIZE(fl); i++) {
 		if (fl[i].id == id) {
 			*fl[i].p = !*fl[i].p;
-			changed();
+			cfg_changed();
 			return;
 		}
 	}
@@ -1370,7 +1365,7 @@ static void click(int id) {
 	case W_TIER_RESET:
 		g_cfg.bat_ntiers = d.bat_ntiers;
 		memcpy(g_cfg.bat_tiers, d.bat_tiers, sizeof(g_cfg.bat_tiers));
-		changed();
+		cfg_changed();
 		break;
 	case W_POS_RESET:
 		set_f(&g_cfg.notif_dist, d.notif_dist);
